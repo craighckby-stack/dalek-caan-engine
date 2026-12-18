@@ -1,3 +1,7 @@
+preview
+https://ai.studio/apps/52ea6fec-808a-4641-991d-44fc5fabba35
+
+
 # Autonomous Code Evolution & Safety-Gated Mutation System
 
 This system is a TypeScript, Next.js, and Tailwind CSS control plane designed for AI-assisted code analysis, multi-agent diff review, and scheduled repository self-enhancement. It utilizes multi-provider LLM routing (NVIDIA NIM $\leftrightarrow$ `@google/genai` Gemini fallback) alongside deterministic AST/security verification gates (`runGateChain`) and non-blocking behavioral hazard telemetry. 

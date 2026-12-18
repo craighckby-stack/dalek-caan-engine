@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "schemaVersion": "1.1.0",
+  "safeMode": false,
+  "safeModeReason": "",
+  "safeModeTrippedAt": null,
+  "consecutiveAuthFailures": 0,
+  "crashCounts": {
+    "typecheck": 1,
+    "lint": 0,
+    "runtime": 0,
+    "llm": 0,
+    "gate": 1,
+    "auth": 0,
+    "total": 3
+  },
+  "lastCrashClass": "gate",
+  "lastCrashMessage": "src/app/api/evolution/coherence-gate/route.ts: Blocked convergent defensive no-op (2 net guard additions across 21 lines without behavioral change).; TypeScript syntax error(s): Line 53: ':' expected. | Line 60: ',' expected. | Line 72: ',' expected. | Line 74: ',' expected. | Line 77: ',' expected.",
+  "lastCrashDetails": {
+    "file": "src/app/api/evolution/coherence-gate/route.ts",
+    "errorType": "TypeScript compilation error",
+    "suggestions": [
+      "Review type annotations on line 53",
+      "Fix comma-separated parameters on lines 60, 72, 74, 77",
+      "Validate function signature structure"
+    ]
+  },
+  "lastOperatorTouchIso": "2026-12-13T09:30:00.000Z",
+  "deadManThresholdMs": 259200000,
+  "lastRun": {
+    "repo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "commitHash": "a1b2c3d4e5f6",
+    "startTime": "2026-12-13T09:00:00.000Z",
+    "endTime": "2026-12-13T09:30:00.000Z",
+    "durationMs": 1800000,
+    "status": "completed",
+    "error": null
+  },
+  "fileSaturation": {
+    "src/app/api/chat/route.ts": {
+      "filePath": "src/app/api/chat/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797296056736,
+      "lastTouchedMs": 1797295756736,
+      "lastOperation": "type-check",
+      "owner": "darlene-darak"
+    },
+    "src/app/api/evolution/coherence-gate/route.ts": {
+      "filePath": "src/app/api/evolution/coherence-gate/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797302027238,
+      "lastTouchedMs": 1797301727238,
+      "lastOperation": "gate-evaluation",
+      "owner": "darlene-darak"
+    },
+    "src/app/api/evolution/debate/route.ts": {
+      "filePath": "src/app/api/evolution/debate/route.ts",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797302324564,
+      "lastOperation": "debate-session",
+      "owner": "darlene-darak"
+    }
+  },
+  "telemetry": {
+    "requestId": "req-001",
+    "timestamp": "2026-12-13T09:30:00.000Z",
+    "mutationId": "mut-20261213-001",
+    "parentMutation": "loop-state/v1-safety.json v1 -> v2"
+  },
+  "integrationContext": {
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "patternSiphoned": "autonomous code-improvement loop with test gating",
+    "appliedPatterns": [
+      "test-gate before mutation acceptance",
+      "incremental version tracking",
+      "structured error reporting"
+    ]
+  }
+}

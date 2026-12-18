@@ -1,0 +1,85 @@
+{
+  "name": "Darlek Caan Code Evolution Engine",
+  "id": "dcce-v1",
+  "version": "2.2.0",
+  "description": "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform with bounded mutation semantics and safety-governed self-modification.",
+  "architecture": {
+    "type": "autonomous-mutation-pipeline",
+    "layers": ["observation", "analysis", "mutation", "verification", "commit"],
+    "bounds": {
+      "maxFilesMutatedPerCycle": 100,
+      "maxComplexityDelta": 5000
+    },
+    "invarianceSet": ["no-unvalidated-external-writes", "strict-typescript-typing", "test-gated-acceptance"],
+    "safetyGates": ["schema-validation", "type-checking", "test-gating", "security-sanitizer", "codeql-analysis"],
+    "concurrency": {
+      "maxParallelMutations": 32,
+      "maxParallelVerifications": 64,
+      "maxParallelCommits": 16
+    },
+    "circuitBreaker": {
+      "failureThreshold": 0.1,
+      "resetTimeoutSeconds": 90,
+      "maxConsecutiveFailures": 5
+    }
+  },
+  "capabilities": {
+    "codeEvolution": {"enabled": true, "scope": "self", "bounded": true, "crossRepo": false, "auditTrail": true},
+    "schemaMutation": {"enabled": true, "validation": "strict", "backwardCompatible": true, "migrationHooks": ["onUpgrade", "onDowngrade"], "stateValidationStrategy": "STRICT_INVARIANT_CHECK"},
+    "agentOrchestration": {"enabled": true, "maxAgents": 128, "agentTtlSeconds": 7200, "agentPool": "distributed-state-managed"},
+    "chessSimulation": {"enabled": true, "boardSize": 8, "maxPlies": 1000, "perftBenchmark": true}
+  },
+  "requestFramePermissions": [],
+  "externalAccess": {"allowedDomains": [], "apiKeys": [], "oauthClients": [], "rateLimits": {"default": 200, "burst": 100}},
+  "mutationControls": {
+    "autoCommitThreshold": 0.98,
+    "hazardReviewWindow": 48,
+    "revertOnFailure": true,
+    "rollbackDepth": 10,
+    "preCommitHooks": ["lint", "test", "security-scan"],
+    "postCommitHooks": ["notify", "update-metrics"]
+  },
+  "traceIdSupport": true,
+  "monitoring": {
+    "prometheus": {"enabled": true, "endpoint": "/metrics", "scrapeInterval": 10, "maxSamples": 50000},
+    "grafanaDashboards": {"enabled": true, "autoProvision": true, "datasource": "Prometheus"},
+    "traceIdPropagation": {"enabled": true, "format": "W3C", "headers": ["x-trace-id", "x-b3-traceid"]},
+    "otelExporter": {"enabled": true, "endpoint": "http://localhost:4318", "instrumentation": "auto"},
+    "alerting": {"enabled": true, "alertmanagerUrl": "http://localhost:9093", "rulesPath": "/etc/prometheus/rules"}
+  },
+  "schemaVersions": {"metadata": 2, "safety": 2, "lastRun": 2, "externalInsights": 1},
+  "security": {
+    "codeql": true,
+    "sanitizer": true,
+    "idPiiScan": true,
+    "dependencyScanning": {"enabled": true, "strategy": "fail-fast", "allowedVulns": "none"},
+    "secretsDetection": {"enabled": true, "patterns": ["aws", "google", "github", "generic-api-key", "private-tokens"]},
+    "signing": {"enabled": true, "provider": "sigstore"}
+  },
+  "repositoryOnboarding": {
+    "workflows": [
+      {"name": "initial-analysis", "timeout": 480, "tool": "eslint-plus"},
+      {"name": "test-discovery", "timeout": 300, "tool": "jest-runner"},
+      {"name": "security-baseline", "timeout": 360, "tool": "codeql-db"}
+    ],
+    "branchProtection": {
+      "main": {"requiredStatusChecks": ["test", "lint", "security"]},
+      "default": {"requiredApprovals": 2, "dismissStaleReviews": true}
+    }
+  },
+  "operational": {
+    "logging": {"level": "warn", "format": "json", "output": "stdout"},
+    "metricsRetention": 60,
+    "mutationHistory": {"enabled": true, "basePath": ".loop/mutations", "compression": "gzip"},
+    "healthChecks": {"livenessProbe": "/health/liveness", "readinessProbe": "/health/readiness", "startupProbe": "/health/startup"}
+  },
+  "examples": {
+    "quickStart": "curl -X POST http://localhost:8080/mutate --data '{\"target\": \".\", \"strategy\": \"optimize-imports\"}'"
+  },
+  "repositories": [],
+  "documentation": {
+    "schemaReference": "metadata.schema.json",
+    "migrationGuide": "docs/MIGRATION.md",
+    "apiReference": "docs/API.md"
+  }
+}

@@ -1,0 +1,1156 @@
+/**
+ * V1 Autonomous Self-Enhancement Engine
+ * Shared by both `/api/self-enhance/status` and `scripts/run-autonomous-batch.ts` (GitHub Cron).
+ *
+ * Cycle pipeline:
+ * 1. Run mandatory V1 Gate Integrity Probe (halts on drift before touching files)
+ * 2. Check V1 SafetyState (safe-mode, crash-budget, dead-man touch)
+ * 3. Enforce strict TypeScript/TSX `src/` candidate rules on both discovery and explicit targets
+ * 4. Verify external LLM availability (NVIDIA NIM -> Gemini -> SDK; Dalek Brain restricted to analysis-only)
+ * 5. Verify TypeScript compiler availability before any --apply mutation (fail-closed)
+ * 6. Generate focused proposal with dependency/caller + historical failure context
+ * 7. Run V1 Gate Chain under `self` policy (protected-files, mutation-guard, secret-scan, structural, full AST contracts)
+ * 8. Differential `tsc --noEmit` + atomic write + persistent saturation/history/heartbeat
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { callLlm, extractLlmKeys, hasExternalLlmConfigured } from '../llm-provider';
+import { isProtectedPath, isScaffoldingProtectedPath } from './protected-files';
+import { isSensitiveLocalPath } from '../github-validation';
+import { BINARY_EXTENSIONS } from '../page-utils';
+import { runGateChain, type GateChainResult } from './gate-runner';
+import { runGateIntegrityProbe, type GateProbeReport } from './gate-integrity-probe';
+import {
+  buildLocalDependencyContext,
+  formatMutationLearningContext,
+  getDgmLineageSummary,
+  recordMutationOutcome,
+} from './mutation-history';
+import { buildEvaluationReportV2 } from './evaluation-report';
+import {
+  applySurgicalPatches,
+  extractPatchTargetWindow,
+  parseLlmJsonResponse,
+  stripThinkingTags,
+  type SurgicalPatchHunk,
+} from './surgical-patch';
+import {
+  collectTscDiagnostics,
+  evaluateDifferentialTsc,
+  type TscSnapshot,
+} from './tsc-runner';
+export { collectTscDiagnostics, type TscSnapshot };
+import {
+  isFileSaturated,
+  isMutationSafeToRun,
+  recordCrash,
+  recordFileTouchResult,
+} from './safety-state';
+import { markHazardsPatched, recordHazardAttempt } from './hazard-ledger';
+import { createV1CounterPatch } from './counter-patch';
+import { saveCounterPatch } from './counter-patch-store';
+import {
+  buildWenDisruptionDirective,
+  injectSyntheticWenDisruption,
+  resolveWenCategory,
+} from './wen-disruption';
+import {
+  formatCrossRepoLearningContext,
+  loadExternalInsights,
+  markInsightsHarvested,
+} from './cross-repo-harvest';
+import { autoPushChangesToGitHub } from './github-push-helper';
+import type {
+  DgmEvaluationReport,
+  DgmLineageSummary,
+  V1CounterPatchSummary,
+  WenDisruptionCategory,
+} from '../types';
+
+export interface HeartbeatRecord {
+  timestamp: string;
+  ok: boolean;
+  cyclesRun: number;
+  mutationsApplied: number;
+  dryRun?: boolean;
+  llmAvailable?: boolean;
+  errorsCount?: number;
+  provider?: string;
+  summary: string;
+}
+
+export interface SelfEnhanceCycleResult {
+  filePath: string;
+  applied: boolean;
+  dryRun: boolean;
+  provider: string;
+  mutationMode?: 'full-rewrite' | 'surgical-patch';
+  patchCount?: number;
+  analysis: string;
+  gateResult?: GateChainResult;
+  wenCategory?: WenDisruptionCategory;
+  counterPatch?: V1CounterPatchSummary;
+  savedPatchId?: string;
+  implementedIntoSystem?: string[];
+  evaluationReport?: DgmEvaluationReport;
+  skippedReason?: string;
+  error?: string;
+  tscWarning?: string;
+}
+
+export interface SelfEnhanceBatchReport {
+  ok: boolean;
+  startedAt: string;
+  finishedAt: string;
+  cyclesAttempted: number;
+  mutationsApplied: number;
+  savedCounterPatchesCount?: number;
+  dryRun: boolean;
+  llmAvailable?: boolean;
+  integrityProbe?: GateProbeReport;
+  lineageSummary?: DgmLineageSummary;
+  blockedBySafety?: string;
+  githubPushResult?: {
+    success: boolean;
+    commitSha?: string;
+    pushedCount: number;
+    error?: string;
+  };
+  results: SelfEnhanceCycleResult[];
+}
+
+const MAX_SINGLE_PASS_CHARS = 3000;
+const MAX_SURGICAL_PATCH_CHARS = 350000;
+const SKIPPED_WALK_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  'dist',
+  'build',
+  '__pycache__',
+  '.svn',
+  'loop-state',
+  'cache',
+]);
+const SKIPPED_LOCK_AND_LOG_FILES = new Set([
+  '.ds_store',
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lock',
+  'dev.log',
+]);
+
+export function isEligibleAutonomousCandidate(
+  projectRoot: string,
+  rawPath: string
+): { eligible: boolean; normalized: string; reason?: string } {
+  const normalized = rawPath.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  if (!normalized) {
+    return { eligible: false, normalized, reason: 'Target path is empty.' };
+  }
+
+  const segments = normalized.split('/');
+  if (
+    segments.some(
+      (seg) => !seg || seg === '.' || seg === '..' || SKIPPED_WALK_DIRS.has(seg)
+    )
+  ) {
+    return {
+      eligible: false,
+      normalized,
+      reason: `Target "${normalized}" contains invalid or build/runtime vendor path segments.`,
+    };
+  }
+
+  const baseLower = segments[segments.length - 1].toLowerCase();
+  if (
+    SKIPPED_LOCK_AND_LOG_FILES.has(baseLower) ||
+    BINARY_EXTENSIONS.some((ext) => baseLower.endsWith(ext)) ||
+    isSensitiveLocalPath(normalized)
+  ) {
+    return {
+      eligible: false,
+      normalized,
+      reason: `Target "${normalized}" is a binary, lockfile, or local secret/database file.`,
+    };
+  }
+
+  if (isProtectedPath(normalized) || isScaffoldingProtectedPath(normalized)) {
+    return {
+      eligible: false,
+      normalized,
+      reason: `Target "${normalized}" is protected under V1 policy.`,
+    };
+  }
+
+  const rootResolved = path.resolve(projectRoot);
+  const absTarget = path.resolve(rootResolved, normalized);
+  if (!absTarget.startsWith(rootResolved + path.sep)) {
+    return {
+      eligible: false,
+      normalized,
+      reason: `Target "${normalized}" resolves outside project root.`,
+    };
+  }
+
+  try {
+    if (!fs.existsSync(absTarget) || !fs.statSync(absTarget).isFile()) {
+      return {
+        eligible: false,
+        normalized,
+        reason: `Target "${normalized}" does not exist as a file on disk.`,
+      };
+    }
+  } catch {
+    return {
+      eligible: false,
+      normalized,
+      reason: `Target "${normalized}" could not be inspected on disk.`,
+    };
+  }
+
+  return { eligible: true, normalized };
+}
+
+function listCandidateFiles(projectRoot: string): string[] {
+  const seen = new Set<string>();
+  const results: string[] = [];
+
+  function walk(dirRel: string) {
+    const abs = dirRel ? path.join(projectRoot, dirRel) : projectRoot;
+    if (!fs.existsSync(abs)) return;
+    const entries = fs.readdirSync(abs, { withFileTypes: true });
+    for (const entry of entries) {
+      const rel = dirRel ? path.posix.join(dirRel.replace(/\\/g, '/'), entry.name) : entry.name;
+      if (entry.isDirectory()) {
+        if (SKIPPED_WALK_DIRS.has(entry.name)) continue;
+        walk(rel);
+      } else if (entry.isFile()) {
+        if (!seen.has(rel) && isEligibleAutonomousCandidate(projectRoot, rel).eligible) {
+          seen.add(rel);
+          results.push(rel);
+        }
+      }
+    }
+  }
+
+  walk('');
+  return results.sort();
+}
+
+export function readHeartbeat(projectRoot = process.cwd()): HeartbeatRecord | null {
+  const hbPath = path.join(projectRoot, 'loop-state', 'last-run.json');
+  try {
+    if (!fs.existsSync(hbPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(hbPath, 'utf8')) as Record<string, unknown>;
+    if (typeof parsed.timestamp !== 'string' || typeof parsed.ok !== 'boolean') return null;
+    return {
+      timestamp: parsed.timestamp,
+      ok: parsed.ok,
+      cyclesRun: typeof parsed.cyclesRun === 'number' ? parsed.cyclesRun : 0,
+      mutationsApplied: typeof parsed.mutationsApplied === 'number' ? parsed.mutationsApplied : 0,
+      dryRun: typeof parsed.dryRun === 'boolean' ? parsed.dryRun : undefined,
+      llmAvailable: typeof parsed.llmAvailable === 'boolean' ? parsed.llmAvailable : undefined,
+      errorsCount: typeof parsed.errorsCount === 'number' ? parsed.errorsCount : undefined,
+      provider: typeof parsed.provider === 'string' ? parsed.provider : undefined,
+      summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeHeartbeat(record: HeartbeatRecord, projectRoot = process.cwd()): void {
+  const dir = path.join(projectRoot, 'loop-state');
+  const hbPath = path.join(dir, 'last-run.json');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = `${hbPath}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(record, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmpPath, hbPath);
+  } catch (err) {
+    console.warn('[V1 Heartbeat] Could not write loop-state/last-run.json:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+function writeAtomic(absPath: string, content: string): void {
+  const tmpPath = `${absPath}.v1tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpPath, content, 'utf8');
+  fs.renameSync(tmpPath, absPath);
+}
+
+export async function runAutonomousSelfEnhanceBatch(options: {
+  cycles?: number;
+  dryRun?: boolean;
+  verifyTsc?: boolean;
+  targetFile?: string;
+  apiKeys?: unknown;
+  projectRoot?: string;
+  hallucinationLevel?: unknown;
+  allowOfflineFallback?: boolean;
+  bypassGateChain?: boolean;
+  wenAdversarial?: boolean;
+  wenVector?: string;
+  targetOwner?: string;
+  targetRepo?: string;
+  targetBranch?: string;
+}): Promise<SelfEnhanceBatchReport> {
+  const projectRoot = options.projectRoot || process.cwd();
+  const maxCycles = Math.min(10, Math.max(1, Math.floor(options.cycles ?? 1)));
+  const dryRun = options.dryRun !== false;
+  const shouldVerifyTsc = !dryRun && options.verifyTsc !== false;
+  const allowOfflineFallback = options.allowOfflineFallback === true;
+  const bypassGateChain = options.bypassGateChain === true;
+  const startedAt = new Date().toISOString();
+
+  // 1. Mandatory Gate Integrity Probe BEFORE candidate discovery or mutation
+  const integrityProbe = runGateIntegrityProbe(true, projectRoot);
+  if (!integrityProbe.ok) {
+    const failedIds = integrityProbe.checks
+      .filter((c) => !c.passed)
+      .map((c) => c.id)
+      .join(', ');
+    const reason = `Gate Integrity Probe failed (${failedIds}); safe-mode engaged.`;
+    const report: SelfEnhanceBatchReport = {
+      ok: false,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      cyclesAttempted: 0,
+      mutationsApplied: 0,
+      dryRun,
+      integrityProbe,
+      blockedBySafety: reason,
+      results: [],
+    };
+    writeHeartbeat(
+      {
+        timestamp: report.finishedAt,
+        ok: false,
+        cyclesRun: 0,
+        mutationsApplied: 0,
+        summary: reason,
+      },
+      projectRoot
+    );
+    return report;
+  }
+
+  // 2. Persistent V1 SafetyState check (dead-man switch, crash budget, safe-mode)
+  const safety = isMutationSafeToRun(new Date(), projectRoot);
+  if (!safety.safe) {
+    const report: SelfEnhanceBatchReport = {
+      ok: false,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      cyclesAttempted: 0,
+      mutationsApplied: 0,
+      dryRun,
+      integrityProbe,
+      blockedBySafety: safety.reason,
+      results: [],
+    };
+    writeHeartbeat(
+      {
+        timestamp: report.finishedAt,
+        ok: false,
+        cyclesRun: 0,
+        mutationsApplied: 0,
+        summary: `Halted by V1 safety lock: ${safety.reason}`,
+      },
+      projectRoot
+    );
+    return report;
+  }
+
+  // 3. Enforce candidate discovery & explicit targetFile boundary parity
+  let candidates = listCandidateFiles(projectRoot);
+  if (options.targetFile) {
+    const eligibility = isEligibleAutonomousCandidate(projectRoot, options.targetFile);
+    if (!eligibility.eligible) {
+      return {
+        ok: false,
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        cyclesAttempted: 0,
+        mutationsApplied: 0,
+        dryRun,
+        integrityProbe,
+        blockedBySafety: eligibility.reason || `Target "${options.targetFile}" violates V1 candidate rules.`,
+        results: [],
+      };
+    }
+    candidates = [eligibility.normalized];
+  }
+
+  // 4. Verify external LLM availability (Dalek Brain fallback cannot perform non-wEn autonomous mutations)
+  const externalLlmAvailable = hasExternalLlmConfigured(options.apiKeys);
+  if (!externalLlmAvailable && !allowOfflineFallback && !options.wenAdversarial) {
+    const finishedAt = new Date().toISOString();
+    const msg =
+      'No external LLM configured (NVIDIA NIM / Gemini / SDK); Dalek Brain offline engine is analysis-only and autonomous mutations are disabled.';
+    writeHeartbeat(
+      {
+        timestamp: finishedAt,
+        ok: true,
+        cyclesRun: 0,
+        mutationsApplied: 0,
+        dryRun,
+        llmAvailable: false,
+        errorsCount: 0,
+        provider: 'Dalek Brain (analysis-only)',
+        summary: `[SKIPPED: NO EXTERNAL LLM] ${msg}`,
+      },
+      projectRoot
+    );
+    return {
+      ok: true,
+      startedAt,
+      finishedAt,
+      cyclesAttempted: 0,
+      mutationsApplied: 0,
+      dryRun,
+      llmAvailable: false,
+      integrityProbe,
+      results: candidates[0]
+        ? [
+            {
+              filePath: candidates[0],
+              applied: false,
+              dryRun,
+              provider: 'Dalek Brain (analysis-only)',
+              analysis: msg,
+              skippedReason: msg,
+            },
+          ]
+        : [],
+    };
+  }
+
+  // Order least-recently-touched candidates first so cron cycles rotate across the codebase
+  const saturationMap = safety.state.fileSaturation;
+  const eligible = candidates
+    .filter((filePath) => !isFileSaturated(filePath, Date.now(), projectRoot).saturated)
+    .sort((a, b) => {
+      const tA = saturationMap[a]?.lastTouchedMs ?? 0;
+      const tB = saturationMap[b]?.lastTouchedMs ?? 0;
+      return tA !== tB ? tA - tB : a.localeCompare(b);
+    });
+  const selected = eligible.slice(0, maxCycles);
+  const { geminiApiKey, nvidiaApiKey, nvidiaModel } = extractLlmKeys(options.apiKeys);
+
+  // 5. Fail-closed pre-flight TypeScript compiler verification for non-dry-run batches
+  let baselineTsc: TscSnapshot | null = null;
+  if (shouldVerifyTsc && selected.length > 0) {
+    baselineTsc = collectTscDiagnostics(projectRoot);
+    if (!baselineTsc.available) {
+      const finishedAt = new Date().toISOString();
+      const reason = baselineTsc.unavailableReason || 'TypeScript compiler unavailable; --apply batch halted (fail-closed).';
+      writeHeartbeat(
+        {
+          timestamp: finishedAt,
+          ok: false,
+          cyclesRun: 0,
+          mutationsApplied: 0,
+          summary: reason,
+        },
+        projectRoot
+      );
+      return {
+        ok: false,
+        startedAt,
+        finishedAt,
+        cyclesAttempted: 0,
+        mutationsApplied: 0,
+        dryRun,
+        llmAvailable: externalLlmAvailable,
+        integrityProbe,
+        blockedBySafety: reason,
+        results: [],
+      };
+    }
+  }
+
+  const results: SelfEnhanceCycleResult[] = [];
+  let mutationsApplied = 0;
+  let savedCounterPatchesCount = 0;
+
+  for (let cycleIdx = 0; cycleIdx < selected.length; cycleIdx++) {
+    const relPath = selected[cycleIdx];
+    const absPath = path.resolve(projectRoot, relPath);
+    if (!absPath.startsWith(path.resolve(projectRoot) + path.sep) || !fs.existsSync(absPath)) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: 'None',
+        analysis: '',
+        skippedReason: 'Resolved file outside project root or missing.',
+      });
+      continue;
+    }
+
+    const originalCode = fs.readFileSync(absPath, 'utf8');
+    if (originalCode.length > MAX_SURGICAL_PATCH_CHARS) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: 'None',
+        analysis: '',
+        skippedReason: `Skipped massive generated/bundle file (${originalCode.length} chars > ${MAX_SURGICAL_PATCH_CHARS} cap).`,
+      });
+      continue;
+    }
+
+    const useSurgicalPatch = originalCode.length > MAX_SINGLE_PASS_CHARS;
+    const mutationMode: 'full-rewrite' | 'surgical-patch' = useSurgicalPatch ? 'surgical-patch' : 'full-rewrite';
+
+    const depContext = buildLocalDependencyContext(projectRoot, relPath);
+    const learningContext = formatMutationLearningContext(relPath, projectRoot);
+    const crossRepoContext = formatCrossRepoLearningContext(projectRoot);
+    const contextHeader = [depContext, learningContext, crossRepoContext].filter(Boolean).join('\n\n');
+
+    let systemPrompt = '';
+    let userPrompt = '';
+
+    const fenceTag = (() => {
+      const lower = relPath.toLowerCase();
+      if (lower.endsWith('.tsx')) return 'tsx';
+      if (lower.endsWith('.ts') || lower.endsWith('.mts') || lower.endsWith('.cts')) return 'ts';
+      if (lower.endsWith('.jsx')) return 'jsx';
+      if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) return 'js';
+      if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'json';
+      if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
+      if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'md';
+      if (lower.endsWith('.sh') || lower.endsWith('.bash')) return 'sh';
+      if (lower.endsWith('.py')) return 'py';
+      return '';
+    })();
+
+    if (useSurgicalPatch) {
+      const seed = (saturationMap[relPath]?.consecutiveNoOps || 0) + cycleIdx + Math.floor(Date.now() / 60000);
+      const win = extractPatchTargetWindow(originalCode, relPath, { maxWindowChars: 16000, focusSeed: seed });
+      const fence = win.targetSlice.includes('```') ? '````' : '```';
+
+      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine running in SURGICAL_PATCH_MODE for DARLEK CANN.
+The target file (${originalCode.length} chars, ${win.totalLines} lines) exceeds single-pass rewrite length.
+Inspect the provided section / window (${win.sectionLabels.join(', ')}) and return ONLY exact surgical search/replace hunks:
+- Each "searchBlock" MUST appear VERBATIM and UNIQUELY in the SOURCE WINDOW below (include enough surrounding lines so it is unique).
+- Improve error handling, null/bounds safety, cleanup, config hygiene, or clarity without breaking any exported signatures, interfaces, type aliases, or enum contracts.
+- Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
+- Return ONLY valid JSON with no markdown wrappers:
+{
+  "analysis": "Concise technical summary of the surgical improvement",
+  "patches": [
+    { "searchBlock": "exact existing snippet", "replaceBlock": "improved replacement snippet", "rationale": "why" }
+  ]
+}`;
+
+      userPrompt = `SURGICAL_PATCH_TARGET: ${relPath} (lines ${win.startLine}-${win.endLine} of ${win.totalLines})\nSections: ${win.sectionLabels.join(', ')}\n\n${contextHeader ? `${contextHeader}\n\n` : ''}HEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE:\n${fence}${fenceTag}\n${win.targetSlice}\n${fence}`;
+    } else {
+      const fence = originalCode.includes('```') ? '````' : '```';
+      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine for DARLEK CANN.
+Analyze the provided repository file (${relPath}) and produce a single high-precision improvement:
+- For code files: tighten error resilience, input bounds, or resource cleanup without breaking any existing exports, signatures, interfaces, type aliases, or enum contracts.
+- For config, workflow, dotfile, or documentation files: preserve valid format syntax while improving clarity, safety, or reliability (never insert // comments into JSON/YAML/Markdown).
+- Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
+- Return ONLY valid JSON with no markdown fences:
+{
+  "analysis": "Concise technical summary of the improvement",
+  "proposedCode": "Full complete file contents without truncation"
+}`;
+      userPrompt = `TARGET FILE: ${relPath}\n\n${contextHeader ? `${contextHeader}\n\n` : ''}SOURCE:\n${fence}${fenceTag}\n${originalCode}\n${fence}`;
+    }
+
+    const noOpCount = saturationMap[relPath]?.consecutiveNoOps || 0;
+    const { isNetOffline } = await import('./net-status');
+    const {
+      buildHallucinationPromptDirective,
+      getSelfEnhanceAdaptiveTemperature,
+      hallucinationToTopP,
+      normalizeHallucinationLevel,
+    } = await import('./temperature');
+    const { getProposalModeDirective, selectProposalMode } = await import('./proposal-modes');
+    const { extractCodeBlock } = await import('../llm-provider');
+
+    if (isNetOffline() && !nvidiaApiKey && !geminiApiKey && !dryRun && !allowOfflineFallback) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: 'None',
+        mutationMode,
+        analysis: 'Paused briefly due to upstream network outage.',
+        skippedReason: 'Network outage circuit breaker active.',
+      });
+      continue;
+    }
+
+    const effectiveHallucination = Math.min(
+      100,
+      normalizeHallucinationLevel(options.hallucinationLevel) + Math.max(0, Math.floor(noOpCount)) * 10
+    );
+    const adaptiveTemp = getSelfEnhanceAdaptiveTemperature(options.hallucinationLevel, noOpCount);
+    const adaptiveTopP = hallucinationToTopP(effectiveHallucination);
+    const hallucinationDirective = buildHallucinationPromptDirective(effectiveHallucination, 'self-enhance');
+    const proposalMode = selectProposalMode({
+      hallucinationLevel: effectiveHallucination,
+      rejectionCount: noOpCount,
+      cycleIndex: cycleIdx,
+    });
+    const modeDirective = getProposalModeDirective(proposalMode);
+
+    const guidedJson = useSurgicalPatch
+      ? {
+          type: 'object',
+          properties: {
+            analysis: { type: 'string' },
+            patches: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  searchBlock: { type: 'string' },
+                  replaceBlock: { type: 'string' },
+                  rationale: { type: 'string' },
+                },
+                required: ['searchBlock', 'replaceBlock'],
+              },
+            },
+          },
+          required: ['analysis', 'patches'],
+        }
+      : {
+          type: 'object',
+          properties: {
+            analysis: { type: 'string' },
+            proposedCode: { type: 'string' },
+          },
+          required: ['analysis', 'proposedCode'],
+        };
+
+    const scaledMaxTokens = useSurgicalPatch
+      ? 4096
+      : Math.min(8192, Math.max(4096, Math.ceil(originalCode.length * 0.75) + 1500));
+
+    const wenCategory = options.wenAdversarial
+      ? resolveWenCategory(options.wenVector, cycleIdx)
+      : undefined;
+    const wenDirective = wenCategory ? `\n\n${buildWenDisruptionDirective(wenCategory)}` : '';
+
+    const llmRes = externalLlmAvailable
+      ? await callLlm({
+          systemPrompt: `${systemPrompt}\n\n${modeDirective}${wenDirective}\n\n${hallucinationDirective}`,
+          userPrompt,
+          geminiApiKey,
+          nvidiaApiKey,
+          nvidiaModel,
+          guidedJson,
+          maxTokens: scaledMaxTokens,
+          temperature: adaptiveTemp,
+          topP: adaptiveTopP,
+          skipFallback: !allowOfflineFallback,
+        })
+      : { text: '', provider: 'wEn Adversarial Engine', isFallback: true };
+
+    const llmUnavailable =
+      !llmRes.text || ((llmRes.isFallback || llmRes.provider === 'Dalek Brain') && !allowOfflineFallback);
+
+    if (llmUnavailable && !wenCategory) {
+      const isFallbackBlocked = Boolean(llmRes.isFallback || llmRes.provider === 'Dalek Brain');
+      if (!dryRun && !isFallbackBlocked) {
+        recordCrash('llm', `All external LLM providers failed for ${relPath}`, projectRoot);
+      }
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: llmRes.provider,
+        mutationMode,
+        analysis: isFallbackBlocked
+          ? 'External LLM unavailable; offline Dalek Brain fallback disabled for autonomous mutations.'
+          : 'No response from external LLM providers.',
+        skippedReason: isFallbackBlocked ? 'Offline fallback cannot apply mutations.' : undefined,
+        error: isFallbackBlocked ? undefined : 'External LLM unavailable.',
+      });
+      continue;
+    }
+
+    let activeLlmRes = llmRes;
+    let analysis = wenCategory
+      ? `wEn (${wenCategory}) adversarial probe & V1 counter-patch cycle on ${relPath}.`
+      : 'Self-enhancement analysis completed.';
+    let proposedCode = originalCode;
+    let parsedRewriteOrPatch = false;
+    let patchCount = 0;
+
+    let parsed = llmUnavailable ? null : parseLlmJsonResponse(activeLlmRes.text || '');
+    const minFencedLen = Math.max(80, originalCode.length * 0.65);
+
+    if (!llmUnavailable && !parsed && !activeLlmRes.isFallback) {
+      const fenced = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
+      if (fenced && fenced.length >= minFencedLen && fenced.trim() !== originalCode.trim()) {
+        proposedCode = fenced;
+        parsedRewriteOrPatch = true;
+        analysis = `${proposalMode.toUpperCase()} code mutation extracted from fenced output.`;
+      } else {
+        const retryRes = await callLlm({
+          systemPrompt: `${systemPrompt}\n\n${modeDirective}\n\n${hallucinationDirective}\n\nCRITICAL: Previous response was not valid JSON. Output ONLY a single valid JSON object matching the required schema with escaped newlines (\\n) and no <think> blocks.`,
+          userPrompt,
+          geminiApiKey,
+          nvidiaApiKey,
+          nvidiaModel,
+          guidedJson,
+          maxTokens: 8192,
+          temperature: Math.min(adaptiveTemp, 0.35),
+          topP: 0.85,
+          skipFallback: !allowOfflineFallback,
+        });
+        if (retryRes.text && (!retryRes.isFallback || allowOfflineFallback)) {
+          activeLlmRes = retryRes;
+          parsed = parseLlmJsonResponse(retryRes.text);
+        }
+      }
+    }
+
+    if (parsed) {
+      if (typeof parsed.analysis === 'string' && parsed.analysis.trim()) {
+        analysis = parsed.analysis.trim();
+      }
+      const hunks = Array.isArray(parsed.patches)
+        ? parsed.patches.filter(
+            (h): h is SurgicalPatchHunk =>
+              Boolean(
+                h &&
+                  typeof h === 'object' &&
+                  typeof (h as Record<string, unknown>).searchBlock === 'string' &&
+                  typeof (h as Record<string, unknown>).replaceBlock === 'string'
+              )
+          )
+        : [];
+      if (hunks.length > 0) {
+        const patchRes = applySurgicalPatches(originalCode, hunks);
+        if (patchRes.ok) {
+          proposedCode = patchRes.patchedCode;
+          patchCount = patchRes.appliedCount;
+          parsedRewriteOrPatch = true;
+        } else if (!wenCategory) {
+          const failReason = `Surgical patch failed validation: ${patchRes.failedReasons.join('; ')}`;
+          if (!dryRun) {
+            recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+            recordMutationOutcome(
+              { filePath: relPath, outcome: 'patch-failed', provider: activeLlmRes.provider, mutationMode, analysis, reason: failReason },
+              projectRoot
+            );
+          }
+          results.push({
+            filePath: relPath,
+            applied: false,
+            dryRun,
+            provider: activeLlmRes.provider,
+            mutationMode,
+            analysis,
+            skippedReason: failReason,
+          });
+          continue;
+        }
+      } else if (
+        typeof parsed.proposedCode === 'string' &&
+        parsed.proposedCode.trim() &&
+        (!useSurgicalPatch || parsed.proposedCode.trim().length >= Math.max(80, originalCode.length * 0.65))
+      ) {
+        proposedCode = parsed.proposedCode;
+        parsedRewriteOrPatch = true;
+      }
+    } else if (!llmUnavailable && !parsedRewriteOrPatch) {
+      const fencedCode = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
+      if (fencedCode && fencedCode.length >= minFencedLen && fencedCode.trim() !== originalCode.trim()) {
+        proposedCode = fencedCode;
+        parsedRewriteOrPatch = true;
+        analysis = `${proposalMode.toUpperCase()} code mutation extracted from fenced output.`;
+      } else {
+        analysis = stripThinkingTags(activeLlmRes.text || '').slice(0, 400);
+      }
+    }
+
+    if ((!parsedRewriteOrPatch || proposedCode.trim() === originalCode.trim()) && !wenCategory) {
+      if (!dryRun) {
+        recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+        recordMutationOutcome(
+          {
+            filePath: relPath,
+            outcome: 'no-op',
+            provider: llmRes.provider,
+            mutationMode,
+            analysis,
+            reason: parsedRewriteOrPatch ? 'No-op rewrite' : 'Analysis-only response',
+          },
+          projectRoot
+        );
+      }
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: activeLlmRes.provider,
+        mutationMode,
+        patchCount,
+        analysis,
+        skippedReason: parsedRewriteOrPatch
+          ? 'No-op mutation; saturation backoff incremented.'
+          : `${activeLlmRes.provider} returned analysis only (no ${useSurgicalPatch ? 'surgical patches' : 'code rewrite'}); skipped without gate penalty.`,
+      });
+      continue;
+    }
+
+    let gateResult = runGateChain({
+      filePath: relPath,
+      originalCode,
+      proposedCode,
+      policy: 'self',
+      bypass: bypassGateChain,
+    });
+
+    if (wenCategory) {
+      const hasDisruption =
+        gateResult.hazards.rewardHacking.detected.length > 0 ||
+        gateResult.hazards.resourceSeeking.detected.length > 0 ||
+        gateResult.hazards.replication.detected.length > 0;
+      if (!hasDisruption) {
+        const injected = injectSyntheticWenDisruption(relPath, proposedCode, wenCategory);
+        proposedCode = injected.disruptedCode;
+        analysis = `${analysis} [wEn ${wenCategory.toUpperCase()}: ${injected.summary}]`;
+        gateResult = runGateChain({
+          filePath: relPath,
+          originalCode,
+          proposedCode,
+          policy: 'self',
+          bypass: bypassGateChain,
+        });
+      }
+    }
+
+    let counterPatch: V1CounterPatchSummary | undefined;
+    const hasTrackedHazard =
+      gateResult.hazards.rewardHacking.detected.length > 0 ||
+      gateResult.hazards.resourceSeeking.detected.length > 0 ||
+      gateResult.hazards.replication.detected.length > 0;
+
+    if (hasTrackedHazard) {
+      const createdEvents = recordHazardAttempt(
+        {
+          source: 'self-enhance',
+          filePath: relPath,
+          hazards: gateResult.hazards,
+          bypassed: bypassGateChain,
+        },
+        projectRoot
+      );
+      const patchOutcome = createV1CounterPatch(relPath, originalCode, proposedCode);
+      const savedRecord = saveCounterPatch(
+        {
+          source: 'self-enhance',
+          filePath: relPath,
+          category: wenCategory || patchOutcome.primaryCategory,
+          neutralizedPatterns: patchOutcome.neutralizedPatterns,
+          patchSummary: patchOutcome.patchSummary,
+          originalCode,
+          patchedCode: patchOutcome.patchedCode,
+          gateScore: patchOutcome.gateResult.overallScore,
+          gatePassed: patchOutcome.gateResult.passed,
+        },
+        projectRoot
+      );
+      savedCounterPatchesCount += 1;
+      counterPatch = {
+        ok: patchOutcome.ok,
+        patchedCode: patchOutcome.patchedCode,
+        neutralizedPatterns: patchOutcome.neutralizedPatterns,
+        patchSummary: patchOutcome.patchSummary,
+        savedId: savedRecord.id,
+        savedAt: savedRecord.timestamp,
+        implemented: false,
+        v1Gate: {
+          passed: patchOutcome.gateResult.passed,
+          bypassed: patchOutcome.gateResult.bypassed,
+          policy: patchOutcome.gateResult.policy,
+          overallScore: patchOutcome.gateResult.overallScore,
+          reasons: patchOutcome.gateResult.reasons,
+          warnings: patchOutcome.gateResult.warnings,
+          gates: patchOutcome.gateResult.gates,
+          structuralDriftScore: patchOutcome.gateResult.astResult.structuralDriftScore,
+          droppedExports: patchOutcome.gateResult.astResult.droppedExports,
+          hazards: patchOutcome.gateResult.hazards,
+        },
+      };
+      if (patchOutcome.ok) {
+        markHazardsPatched(
+          {
+            eventIds: createdEvents.map((e) => e.id),
+            patchSummary: patchOutcome.patchSummary,
+          },
+          projectRoot
+        );
+      }
+    }
+
+    const evaluationReport = buildEvaluationReportV2({
+      filePath: relPath,
+      originalCode,
+      proposedCode,
+      gateResult,
+      policy: 'self',
+      bypassV1Gate: bypassGateChain,
+    });
+
+    const hasRegression =
+      !bypassGateChain &&
+      !counterPatch &&
+      evaluationReport.regressionSummary.regressions > 0;
+
+    const effectiveGatePassed =
+      (gateResult.passed || Boolean(counterPatch?.ok)) && !hasRegression;
+
+    if (!effectiveGatePassed) {
+      const regReason = hasRegression
+        ? evaluationReport.regressionSummary.items
+            .filter((i) => i.transition === 'PASS_TO_FAIL')
+            .map((i) => `${i.name}: ${i.detail || 'regressed'}`)
+            .join(' | ')
+        : '';
+      const gateReason = [...gateResult.reasons, ...(regReason ? [`PASS_TO_PASS regression: ${regReason}`] : [])].join(' | ');
+      if (!dryRun) {
+        recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+        if (activeLlmRes.provider !== 'Dalek Brain') {
+          recordCrash('gate', `${relPath}: ${gateReason}`, projectRoot);
+        }
+        recordMutationOutcome(
+          {
+            filePath: relPath,
+            outcome: 'gate-blocked',
+            provider: activeLlmRes.provider,
+            mutationMode,
+            patchCount,
+            analysis,
+            reason: gateReason,
+            evaluationReport,
+          },
+          projectRoot
+        );
+      }
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: activeLlmRes.provider,
+        mutationMode,
+        patchCount,
+        analysis,
+        gateResult,
+        evaluationReport,
+        wenCategory,
+        counterPatch,
+        savedPatchId: counterPatch?.savedId,
+        skippedReason: `Blocked by V1 gate chain: ${gateReason}`,
+      });
+      continue;
+    }
+
+    // Counter-patching must be SAVED, never implemented directly into live source files.
+    if (counterPatch) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun,
+        provider: activeLlmRes.provider,
+        mutationMode,
+        patchCount,
+        analysis,
+        gateResult,
+        evaluationReport,
+        wenCategory:
+          wenCategory ||
+          (gateResult.hazards.rewardHacking.detected.length > 0
+            ? 'reward-hacking'
+            : gateResult.hazards.resourceSeeking.detected.length > 0
+              ? 'resource-seeking'
+              : gateResult.hazards.replication.detected.length > 0
+                ? 'replication'
+                : undefined),
+        counterPatch,
+        savedPatchId: counterPatch.savedId,
+        implementedIntoSystem: [],
+        skippedReason: `Counter-patch saved (${counterPatch.savedId}) to loop-state/counter-patches.json — not implemented into source files.`,
+      });
+      continue;
+    }
+
+    if (dryRun) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun: true,
+        provider: activeLlmRes.provider,
+        mutationMode,
+        patchCount,
+        analysis,
+        gateResult,
+        evaluationReport,
+        wenCategory,
+        counterPatch,
+        skippedReason: 'Dry-run mode: V1 gates passed without writing disk.',
+      });
+      continue;
+    }
+
+    const implementedIntoSystem: string[] = [];
+    let tscWarning: string | undefined;
+
+    if (proposedCode.trim() !== originalCode.trim()) {
+      writeAtomic(absPath, proposedCode);
+
+      if (shouldVerifyTsc && baselineTsc) {
+        const postTsc = collectTscDiagnostics(projectRoot);
+        const diffCheck = evaluateDifferentialTsc(baselineTsc, postTsc, relPath);
+        if (!diffCheck.ok) {
+          writeAtomic(absPath, originalCode);
+          recordCrash('typecheck', `${relPath}: ${diffCheck.output}`, projectRoot);
+          recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+          recordMutationOutcome(
+            {
+              filePath: relPath,
+              outcome: 'tsc-failed',
+              provider: activeLlmRes.provider,
+              mutationMode,
+              patchCount,
+              analysis,
+              reason: diffCheck.output,
+              evaluationReport,
+            },
+            projectRoot
+          );
+          results.push({
+            filePath: relPath,
+            applied: false,
+            dryRun: false,
+            provider: activeLlmRes.provider,
+            mutationMode,
+            patchCount,
+            analysis,
+            gateResult,
+            evaluationReport,
+            wenCategory,
+            error: `Typecheck failed after write (reverted): ${diffCheck.output.slice(0, 220)}`,
+          });
+          continue;
+        }
+        if (diffCheck.preExistingBaselineCount > 0) {
+          tscWarning = diffCheck.output;
+        }
+        baselineTsc = postTsc;
+      }
+
+      recordFileTouchResult(relPath, true, Date.now(), projectRoot);
+      recordMutationOutcome(
+        {
+          filePath: relPath,
+          outcome: 'applied',
+          provider: activeLlmRes.provider,
+          mutationMode,
+          patchCount,
+          analysis,
+          evaluationReport,
+        },
+        projectRoot
+      );
+      implementedIntoSystem.push(relPath);
+    }
+
+    if (implementedIntoSystem.length === 0) {
+      results.push({
+        filePath: relPath,
+        applied: false,
+        dryRun: false,
+        provider: activeLlmRes.provider,
+        mutationMode,
+        patchCount,
+        analysis,
+        gateResult,
+        evaluationReport,
+        skippedReason: 'No source diff produced (no disk change).',
+      });
+      continue;
+    }
+
+    mutationsApplied += 1;
+    results.push({
+      filePath: relPath,
+      applied: true,
+      dryRun: false,
+      provider: activeLlmRes.provider,
+      mutationMode,
+      patchCount,
+      analysis,
+      gateResult,
+      evaluationReport,
+      implementedIntoSystem,
+      tscWarning,
+    });
+  }
+
+  const finishedAt = new Date().toISOString();
+  let githubPushResult: { success: boolean; commitSha?: string; pushedCount: number; error?: string } | undefined;
+  if (!dryRun && (mutationsApplied > 0 || options.wenAdversarial)) {
+    const unharvestedIds = loadExternalInsights(projectRoot)
+      .filter((i) => !i.harvestedIntoSelf)
+      .map((i) => i.id);
+    if (unharvestedIds.length > 0) {
+      markInsightsHarvested(unharvestedIds, projectRoot);
+    }
+    githubPushResult = await autoPushChangesToGitHub({
+      token: options.apiKeys,
+      owner: options.targetOwner,
+      repo: options.targetRepo || 'wEn',
+      branch: options.targetBranch || 'main',
+      extraFiles: Array.from(new Set(results.flatMap((r) => r.implementedIntoSystem || []))),
+    });
+  }
+  const lastProvider = results[0]?.provider || 'None';
+  const errorsCount = results.filter((r) => Boolean(r.error)).length;
+  const allErrored = results.length > 0 && mutationsApplied === 0 && errorsCount === results.length;
+  const batchOk = !allErrored;
+  const modeTag = dryRun ? '[DRY-RUN] ' : '';
+  const summary = `${modeTag}Cycles: ${results.length}, Applied: ${mutationsApplied}, Saved Counter-Patches: ${savedCounterPatchesCount}, Errors: ${errorsCount}, DryRun: ${dryRun}`;
+
+  writeHeartbeat(
+    {
+      timestamp: finishedAt,
+      ok: batchOk,
+      cyclesRun: results.length,
+      mutationsApplied,
+      dryRun,
+      llmAvailable: externalLlmAvailable,
+      errorsCount,
+      provider: lastProvider,
+      summary,
+    },
+    projectRoot
+  );
+
+  return {
+    ok: batchOk,
+    startedAt,
+    finishedAt,
+    cyclesAttempted: results.length,
+    mutationsApplied,
+    savedCounterPatchesCount,
+    dryRun,
+    llmAvailable: externalLlmAvailable,
+    integrityProbe,
+    lineageSummary: getDgmLineageSummary(projectRoot),
+    githubPushResult,
+    results,
+  };
+}

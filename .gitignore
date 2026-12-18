@@ -1,0 +1,94 @@
+node_modules/
+.next/
+out/
+.cache/
+build/
+dist/
+
+# Dependency Specific
+__pycache__/
+*.py[cod]|
+*.so|
+.Python/
+.venv/
+env/
+ENV/
+.eggs/*|
+*.egg-info/*|
+*.egg
+
+# Build & Runtime Artifacts
+*.tsbuildinfo
+.vercel/
+.netlify/
+.storage/
+
+# Environment and Configuration (Exclude secrets; keep examples)
+.env* !(.env.example)
+.env.local
+
+# Logs, Metrics, and Telemetry (High Rigor Exclusion)
+telemetry/
+analytics/
+metrics/
+logs/
+*.log
+logging_output/
+
+# IDE & Editor Artifacts
+.DS_Store
+.idea/*
+*.suo
+*.user
+*.swp
+*.swo
+
+# Secrets and Compliance (Hardened from Git-Secret-PII-Sanitizer)
+.secret/
+.compliance/
+secrets/
+sca-results/
+
+# Data & Model Artifacts (ML/RAG Context)
+*.pkl
+*.pt
+*.pth
+*.h5
+*.keras
+.joblib/
+/embeddings/
+/models/
+.vector_db/
+/faiss_index/
+*.sqlite3
+*.sqlite
+*.db
+.redisdump
+.mqdump/
+
+# Operating System & Miscellaneous (Media/Binaries)
+Thumbs.db
+desktop.ini
+*.jpg
+*.jpeg
+*.png
+gif
+*.mp4
+*.avi
+*.mov
+*.wmv
+*.fla
+*.psd
+*.dll
+*.exe
+*.msp
+*.msi
+
+# Framework Specific Hygiene
+.svelte-kit/
+nuxt/
+.dart_tool/
+.flutter/
+.target/
+Cargo.lock
+composer.lock

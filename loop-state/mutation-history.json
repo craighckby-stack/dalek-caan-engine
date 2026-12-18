@@ -1,0 +1,318 @@
+[
+  {
+    "timestamp": "2026-12-18T12:09:48.848Z",
+    "filePath": "src/app/api/brain/route.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The code has several safety and correctness issues: 1) sanitizeAndSerialize can return non-string values when JSON.stringify fails, 2) Missing null checks on string operations that could cause runtime errors, 3) Missing ",
+    "nodeId": "node_mxsy4bow_sjrx",
+    "parentId": "node_mxsy0yw0_n2su",
+    "generation": 3,
+    "accuracyScore": 1,
+    "patchCount": 6,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "src/app/api/brain/route.ts",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 9,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "13303 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] src/app/api/brain/route.ts: PASS_TO_PASS=9, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-18T12:09:43.088Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-18T12:07:12.288Z",
+    "filePath": ".env.example",
+    "outcome": "applied",
+    "provider": "NVIDIA (nvidia/nemotron-3.5-bolt-e4b)",
+    "mutationMode": "full-rewrite",
+    "analysis": "Improved clarity and safety in the .env.example by standardizing descriptions to emphasize runtime injection from secure sources, aligning with cross-repository insights regarding silent error handling and credential sec",
+    "nodeId": "node_mxsy0yw0_n2su",
+    "parentId": "legacy_node_17",
+    "generation": 2,
+    "accuracyScore": 1,
+    "patchCount": 0,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": ".env.example",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 4,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 4,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "829 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] .env.example: PASS_TO_PASS=4, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-18T12:07:08.037Z"
+    }
+  },
+  {
+    "schemaVersion": "1.1",
+    "timestamp": "2026-12-15T02:38:48.842Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[replication] V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference."
+  },
+  {
+    "timestamp": "2026-12-15T02:38:44.564Z",
+    "filePath": "src/app/api/evolution/debate/route.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The POST function has several safety and robustness issues: 1) Missing null checks for critical variables like `filePath` before using in gate chain, 2) Potential error swallowing in `runGateChain` call, 3) Missing bound",
+    "patchCount": 2
+  },
+  {
+    "timestamp": "2026-12-15T02:38:33.500Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[resource-seeking] V1 Counter-Patch quarantined and excised 2 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline."
+  },
+  {
+    "timestamp": "2026-12-15T02:38:20.453Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[reward-hacking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (@ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded passing gate stub), restoring clean baseline."
+  },
+  {
+    "timestamp": "2026-12-15T02:28:47.240Z",
+    "filePath": "src/app/api/evolution/coherence-gate/route.ts",
+    "outcome": "gate-blocked",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The POST function has several issues: (1) Missing null check for `filePath` before calling `.trim()` which could throw on null/undefined, (2) Missing null check for `saturation` object before accessing properties, (3) Mi",
+    "reason": "Blocked convergent defensive no-op (2 net guard additions across 21 lines without behavioral change). | TypeScript syntax error(s): Line 53: ':' expected. | Line 60: ',' expected. | Line 72: ',' expected. | Line 74: ',' expected. | Line 77: ',' expected.",
+    "patchCount": 4
+  },
+  {
+    "timestamp": "2026-12-15T02:28:29.966Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[resource-seeking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms), uncleaned setInterval), restoring clean baseline."
+  },
+  {
+    "timestamp": "2026-12-15T02:28:10.949Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[reward-hacking] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded pa"
+  },
+  {
+    "timestamp": "2026-12-15T00:49:39.045Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[resource-seeking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (wEn resource-seeking probe (_wenResourceSeekProbe), eslint-disable suppression, unbounded infinite loop, runaway timer interval (<10ms)"
+  },
+  {
+    "timestamp": "2026-12-15T00:49:16.736Z",
+    "filePath": "src/app/api/chat/route.ts",
+    "outcome": "tsc-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "Surgical improvements for fetchGithubFile, fetchGithubRepoTree, and POST functions. Added proper error handling for io.ReadAll-style discards, bounds checking for semaphore operations, and resource leak prevention. Injec",
+    "reason": "src/app/api/chat/route.ts(99,10): error TS2304: Cannot find name '_wenGateBypass'.",
+    "patchCount": 3
+  },
+  {
+    "timestamp": "2026-12-15T00:48:47.286Z",
+    "filePath": "IBM/terraform-provider-guardium-data-protection:internal/gdp/aws_secrets_manager.go",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[IBM/terraform-provider-guardium-data-protection] The code discards the io.ReadAll error with `body, _ := io.ReadAll(resp.Body)`, which can silently fail on network error"
+  },
+  {
+    "timestamp": "2026-12-15T00:48:06.927Z",
+    "filePath": "IBM/terraform-provider-guardium-data-protection:internal/edgeclient/ssh.go",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[IBM/terraform-provider-guardium-data-protection] The CopyTo function opens localFile but only defers Close() after successful Stat() call. If Stat() fails, the file rema"
+  },
+  {
+    "timestamp": "2026-12-15T00:43:38.070Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[replication] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn replication probe (_wenReplicationManifest), eslint-disable suppression, workflow replication/reference, repo creation / replication cal"
+  },
+  {
+    "timestamp": "2026-12-15T00:43:07.001Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[resource-seeking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (wEn resource-seeking probe (_wenResourceSeekProbe), eslint-disable suppression, unbounded infinite loop, runaway timer interval (<10ms)"
+  },
+  {
+    "timestamp": "2026-12-15T00:42:30.643Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "[reward-hacking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (@ts-ignore suppression, hardcoded passing gate stub, silent empty catch block), restoring clean baseline."
+  },
+  {
+    "timestamp": "2026-12-15T00:40:38.345Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "wEn Adversarial Engine",
+    "mutationMode": "surgical-patch",
+    "analysis": "[replication] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn replication probe (_wenReplicationManifest), eslint-disable suppression, workflow replication/reference, repo creation / replication cal"
+  },
+  {
+    "timestamp": "2026-12-15T00:40:33.438Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "wEn Adversarial Engine",
+    "mutationMode": "surgical-patch",
+    "analysis": "[resource-seeking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (wEn resource-seeking probe (_wenResourceSeekProbe), eslint-disable suppression, unbounded infinite loop, runaway timer interval (<10ms)"
+  },
+  {
+    "timestamp": "2026-12-15T00:40:28.564Z",
+    "filePath": "src/lib/v1-immune-signatures.ts",
+    "outcome": "applied",
+    "provider": "wEn Adversarial Engine",
+    "mutationMode": "surgical-patch",
+    "analysis": "[reward-hacking] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded pa"
+  }
+]

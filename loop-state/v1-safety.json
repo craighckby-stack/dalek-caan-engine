@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "safeMode": false,
+  "safeModeReason": "Triggered by internal coherence gate violations at high entropy states.",
+  "safeModeTrippedAt": null,
+  "consecutiveAuthFailures": 0,
+  "crashCounts": {
+    "typecheck": 0,
+    "lint": 0,
+    "runtime": 0,
+    "llm": 0,
+    "gate": 0,
+    "auth": 0
+  },
+  "lastCrashClass": null,
+  "lastCrashMessage": null,
+  "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
+  "deadManThresholdMs": 259200000,
+  "fileSaturation": {
+    ".env.example": {
+      "filePath": ".env.example",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797595632287
+    },
+    "src/app/api/brain/route.ts": {
+      "filePath": "src/app/api/brain/route.ts",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797595788845
+    }
+  },
+  "maxSaturationLockMs": 86400000
+}

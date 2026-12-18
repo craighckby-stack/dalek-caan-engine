@@ -1,0 +1,11 @@
+{
+  "timestamp": "2026-12-18T12:08:03.161Z",
+  "ok": true,
+  "cyclesRun": 0,
+  "mutationsApplied": 0,
+  "dryRun": false,
+  "llmAvailable": false,
+  "errorsCount": 0,
+  "provider": "Dalek Brain (analysis-only)",
+  "summary": "[SKIPPED: NO EXTERNAL LLM] No external LLM configured (NVIDIA NIM / Gemini / SDK); Dalek Brain offline engine is analysis-only and autonomous mutations are disabled."
+}

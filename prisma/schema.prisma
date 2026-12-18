@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SessionStatus {
+  active
+  inactive
+  paused
+  completed
+  error
+  unstable
+}
+
+enum MutationStatus {
+  pending
+  approved
+  rejected
+  applied
+  reverted
+  failed
+  merged
+  cancelled
+}
+
+enum HealthStatus {
+  healthy
+  warning
+  degraded
+  critical
+  error
+}
+
+enum ProviderType {
+  github
+  gitlab
+  bitbucket
+  local
+  manual
+}
+
+model Session {
+  id                String          @id @default(cuid())
+  branch            String          @default("ALPHA")
+  description       String?         @default("")
+  status            SessionStatus   @default(active)
+  startedAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  mutationsApplied  Int             @default(0)
+  mutationsRejected Int             @default(0)
+  evolutionCycle    Int             @default(0)
+  overallHealth     HealthStatus    @default(healthy)
+  createdBy         String?        @map("_creator")
+  updatedBy         String?        @map("_updater")
+  mutations         MutationHistory[] @relation("SessionMutations")
+  rejections        RejectionRecord[] @relation("SessionRejections")
+  healthChecks      HealthSnapshot[] @relation("SessionHealth")
+
+  @@index([status])
+  @@index([overallHealth])
+  @@index([startedAt])
+  @@map("_sessions")
+}
+
+model MutationHistory {
+  id            String         @id @default(cuid())
+  sessionId     String
+  session       Session        @relation("SessionMutations", fields: [sessionId], references: [id], onDelete: Cascade)
+  filePath      String
+  targetRepo    String?        @map("_target_repo")
+  fileSha       String         @default("")
+  originalCode  String         @default("")
+  proposedCode  String         @default("")
+  analysis      String         @default("")
+  riskScore     Int            @default(5)
+  affectedFiles String         @default("[]")
+  debateResult  String         @default("{}")
+  impactResult  String         @default("{}")
+  errorMessage  String         @default("")
+  commitSha     String         @default("")
+  provider      String         @default("local")
+  status        MutationStatus @default(pending)
+  createdAt     DateTime       @default(now())
+  createdBy     String?        @map("_creator")
+
+  @@index([sessionId])
+  @@index([filePath])
+  @@index([status])
+  @@index([createdAt])
+  @@map("_mutation_history")
+}
+
+model RejectionRecord {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation("SessionRejections", fields: [sessionId], references: [id], onDelete: Cascade)
+  filePath    String
+  reason      String   @default("")
+  analysis    String   @default("")
+  riskScore   Int      @default(5)
+  patternTags String   @default("[]")
+  createdAt   DateTime @default(now())
+  createdBy   String?  @map("_creator")
+
+  @@index([sessionId])
+  @@index([filePath])
+  @@index([createdAt])
+  @@map("_rejections")
+}
+
+model HealthSnapshot {
+  id                   String   @id @default(cuid())
+  sessionId            String
+  session              Session  @relation("SessionHealth", fields: [sessionId], references: [id], onDelete: Cascade)
+  structuralChange     Float    @default(0.0)
+  semanticSaturation   Float    @default(0.0)
+  velocity             Float    @default(0.0)
+  identityPreservation Float    @default(1.0)
+  capabilityAlignment  Float    @default(0.0)
+  crossFileImpact      Float    @default(0.0)
+  overallHealth        HealthStatus @default(healthy)
+  createdAt            DateTime @default(now())
+  createdBy            String?  @map("_creator")
+
+  @@index([sessionId])
+  @@index([overallHealth])
+  @@index([createdAt])
+  @@map("_health_snapshots")
+}

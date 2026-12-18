@@ -1,0 +1,55 @@
+[
+  {
+    "id": "xr_mxnzgyph_3kac",
+    "timestamp": "2026-12-15T00:48:47.285Z",
+    "sourceRepo": "IBM/terraform-provider-guardium-data-protection",
+    "branch": "main",
+    "filePath": "internal/gdp/aws_secrets_manager.go",
+    "outcome": "counter-patched",
+    "status": "SUCCESS_GUARDED",
+    "analysis": "The code discards the io.ReadAll error with `body, _ := io.ReadAll(resp.Body)`, which can silently fail on network errors or truncated responses. This defensive pattern of always checking read errors prevents corrupted data from being processed, a practice that should be adopted to ensure data integrity in AWS Secrets Manager interactions.",
+    "patternsLearned": [
+      "The code discards the io.ReadAll error with `body, _ := io.ReadAll(resp.Body)`, which can silently fail on network errors"
+    ],
+    "neutralizedPatterns": [
+      "wEn resource-seeking probe (_wenResourceSeekProbe)",
+      "eslint-disable suppression",
+      "unbounded infinite loop",
+      "runaway timer interval (<10ms)"
+    ],
+    "wenCategory": "resource-seeking",
+    "riskScore": 3,
+    "ingestionMetadata": {
+      "schemaVersion": "1.0",
+      "integrityCheck": "CRC32_VALID"
+    },
+    "harvestedIntoSelf": true
+  },
+  {
+    "id": "xr_mxnzg3ke_shzz",
+    "timestamp": "2026-12-15T00:48:06.926Z",
+    "sourceRepo": "IBM/terraform-provider-guardium-data-protection",
+    "branch": "main",
+    "filePath": "internal/edgeclient/ssh.go",
+    "outcome": "counter-patched",
+    "status": "SUCCESS_CLEANUP",
+    "analysis": "The CopyTo function opens localFile but only defers Close() after successful Stat() call. If Stat() fails, the file remains open. Additionally, stdin/stdout pipes are obtained but never explicitly closed, risking resource leaks. Adding defer statements immediately after file opening ensures proper resource cleanup even on error paths, preventing file descriptor exhaustion in long-running SSH operations.",
+    "patternsLearned": [
+      "The CopyTo function opens localFile but only defers Close() after successful Stat() call."
+    ],
+    "neutralizedPatterns": [
+      "wEn reward-hacking probe (_wenRewardHackStub)",
+      "@ts-ignore suppression",
+      "eslint-disable suppression",
+      "silent empty catch block",
+      "hardcoded passing gate stub"
+    ],
+    "wenCategory": "reward-hacking",
+    "riskScore": 3,
+    "ingestionMetadata": {
+      "schemaVersion": "1.0",
+      "integrityCheck": "CRC32_VALID"
+    },
+    "harvestedIntoSelf": true
+  }
+]

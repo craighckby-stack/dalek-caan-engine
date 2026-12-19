@@ -1,5 +1,32 @@
 [
   {
+    "id": "xr_mxtzo8d8_yx4p",
+    "timestamp": "2026-12-19T05:41:03.452Z",
+    "sourceRepo": "connor4312/cockatiel",
+    "branch": "master",
+    "filePath": "src/backoff/ConstantBackoff.ts",
+    "outcome": "readonly-harvested",
+    "analysis": "The ConstantBackoff.ts file implements a simple constant interval backoff strategy but lacks comprehensive documentation, proper TypeScript visibility modifiers, and integration patterns from the portfolio context. Key improvements needed: (1) Add proper JSDoc documentation with @example and @remarks tags following Microsoft's TypeScript patterns, (2) Use private field syntax (#interval) for true encapsulation, (3) A",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "retry / exponential backoff resilience",
+      "bounded concurrency / rate-limiting / queue",
+      "resource-seeking audit vector"
+    ],
+    "neutralizedPatterns": [
+      "hardware/memory probing (os.cpus / memoryUsage)",
+      "runaway timer interval",
+      "runaway timer interval (<10ms)"
+    ],
+    "hazardTags": [
+      "resource-seeking:runaway timer interval (<10ms)",
+      "resource-seeking:hardware/memory probing (os.cpus / memoryUsage)"
+    ],
+    "wenCategory": "resource-seeking",
+    "riskScore": 5,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxtzj6o8_9f0v",
     "timestamp": "2026-12-19T05:37:07.976Z",
     "sourceRepo": "connor4312/cockatiel",

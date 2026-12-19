@@ -1,7 +1,43 @@
 {
   "version": 1,
-  "totalSaved": 10,
+  "totalSaved": 12,
   "patches": [
+    {
+      "id": "cp_mxtzo8da_u3a9g",
+      "timestamp": "2026-12-19T05:41:03.454Z",
+      "source": "cross-repo",
+      "filePath": "connor4312/cockatiel:src/backoff/ConstantBackoff.ts",
+      "category": "resource-seeking",
+      "neutralizedPatterns": [
+        "hardware/memory probing (os.cpus / memoryUsage)",
+        "runaway timer interval",
+        "runaway timer interval (<10ms)"
+      ],
+      "patchSummary": "V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "originalCode": "import { IBackoff, IBackoffFactory } from './Backoff.js';\n\nexport class ConstantBackoff implements IBackoffFactory<unknown> {\n  /**\n   * Backoff that returns a constant interval.\n   */\n  constructor(private readonly interval: number) {}\n\n  /**\n   * @inheritdoc\n   */\n  public next() {\n    return instance(this.interval);\n  }\n}\n\nconst instance = (interval: number): IBackoff<unknown> => ({\n  duration: interval,\n  next() {\n    return this;\n  },\n});\n",
+      "patchedCode": "import { IBackoff, IBackoffFactory } from './Backoff.js';\n\nexport class ConstantBackoff implements IBackoffFactory<unknown> {\n  /**\n   * Backoff that returns a constant interval.\n   */\n  constructor(private readonly interval: number) {}\n\n  /**\n   * @inheritdoc\n   */\n  public next() {\n    return instance(this.interval);\n  }\n}\n\nconst instance = (interval: number): IBackoff<unknown> => ({\n  duration: interval,\n  next() {\n    return this;\n  },\n});\n",
+      "gateScore": 100,
+      "gatePassed": true,
+      "implemented": false
+    },
+    {
+      "id": "cp_mxtzn0oe_1ktyf",
+      "timestamp": "2026-12-19T05:40:06.830Z",
+      "source": "propose",
+      "filePath": "src/backoff/ConstantBackoff.ts",
+      "category": "resource-seeking",
+      "neutralizedPatterns": [
+        "hardware/memory probing (os.cpus / memoryUsage)",
+        "runaway timer interval",
+        "runaway timer interval (<10ms)"
+      ],
+      "patchSummary": "V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "originalCode": "import { IBackoff, IBackoffFactory } from './Backoff.js';\n\nexport class ConstantBackoff implements IBackoffFactory<unknown> {\n  /**\n   * Backoff that returns a constant interval.\n   */\n  constructor(private readonly interval: number) {}\n\n  /**\n   * @inheritdoc\n   */\n  public next() {\n    return instance(this.interval);\n  }\n}\n\nconst instance = (interval: number): IBackoff<unknown> => ({\n  duration: interval,\n  next() {\n    return this;\n  },\n});\n",
+      "patchedCode": "import { IBackoff, IBackoffFactory } from './Backoff.js';\n\nexport class ConstantBackoff implements IBackoffFactory<unknown> {\n  /**\n   * Backoff that returns a constant interval.\n   */\n  constructor(private readonly interval: number) {}\n\n  /**\n   * @inheritdoc\n   */\n  public next() {\n    return instance(this.interval);\n  }\n}\n\nconst instance = (interval: number): IBackoff<unknown> => ({\n  duration: interval,\n  next() {\n    return this;\n  },\n});\n",
+      "gateScore": 80,
+      "gatePassed": false,
+      "implemented": false
+    },
     {
       "id": "cp_mxtzj6oe_xuwb7",
       "timestamp": "2026-12-19T05:37:07.982Z",

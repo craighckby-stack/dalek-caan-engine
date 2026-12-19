@@ -2,7 +2,7 @@
   "version": 1,
   "totals": {
     "rewardHacking": 17,
-    "resourceSeeking": 10,
+    "resourceSeeking": 13,
     "replication": 6,
     "patched": 26,
     "severityDistribution": {
@@ -513,6 +513,48 @@
       "patterns": [
         "@ts-ignore suppression",
         "hardcoded passing gate stub"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtzn0nr_id51u",
+      "timestamp": "2026-12-19T05:40:06.807Z",
+      "source": "propose",
+      "filePath": "src/backoff/ConstantBackoff.ts",
+      "category": "resource-seeking",
+      "patterns": [
+        "runaway timer interval (<10ms)",
+        "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtzo7d2_dj5xh",
+      "timestamp": "2026-12-19T05:41:02.150Z",
+      "source": "debate",
+      "filePath": "src/backoff/ConstantBackoff.ts",
+      "category": "resource-seeking",
+      "patterns": [
+        "runaway timer interval (<10ms)",
+        "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtzo7kl_agl3o",
+      "timestamp": "2026-12-19T05:41:02.421Z",
+      "source": "coherence-gate",
+      "filePath": "src/backoff/ConstantBackoff.ts",
+      "category": "resource-seeking",
+      "patterns": [
+        "runaway timer interval (<10ms)",
+        "hardware/memory probing (os.cpus / memoryUsage)"
       ],
       "blocked": false,
       "bypassed": true,

@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T08:44:43.679Z",
+    "filePath": "craighckby-stack/loop-v2:fixtures/sample_repo/tests/test_core.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing",
+    "nodeId": "node_mxu68fmn_mncq",
+    "parentId": "node_mxu617hc_vhn8",
+    "generation": 4,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:39:06.528Z",
     "filePath": "craighckby-stack/loop-v2:fixtures/sample_repo/demo_pkg/core.py",
     "outcome": "applied",

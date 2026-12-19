@@ -1,5 +1,21 @@
 [
   {
+    "id": "xr_mxu68fml_zf56",
+    "timestamp": "2026-12-19T08:44:43.677Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "fixtures/sample_repo/tests/test_core.py",
+    "outcome": "readonly-harvested",
+    "analysis": "Analyzing test file 'tests/test_core.py' from fixtures/sample_repo. This test suite validates a greeter core module with plain and loud greeter implementations. Key observations: 1. **Test Coverage**: Basic unit tests for Greeter class (greet functionality) and LoudGreeter (volume amplification with proper string manipulation) 2. **Missing Test Categories**: No edge cases, negative tests, parameterized scenarios, or ",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "deterministic TypeScript narrowing"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 5,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu617h8_cy4c",
     "timestamp": "2026-12-19T08:39:06.524Z",
     "sourceRepo": "craighckby-stack/loop-v2",

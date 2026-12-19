@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T08:36:25.512Z",
+    "filePath": "craighckby-stack/loop-v2:adapters/languages/registry.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing, caching / memoization / deduplication, bounded concurrency / rate-limiting / queue",
+    "nodeId": "node_mxu5xr8o_qjh2",
+    "parentId": "node_mxu5okg8_wuxi",
+    "generation": 2,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:29:16.808Z",
     "filePath": "src/app/api/evolution/harvest-self/route.ts",
     "outcome": "tsc-failed",

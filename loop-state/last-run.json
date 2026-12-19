@@ -1,11 +1,7 @@
 {
-  "timestamp": "2026-12-19T08:29:16.809Z",
-  "ok": true,
-  "cyclesRun": 3,
+  "timestamp": "2026-12-19T08:36:25.522Z",
+  "ok": false,
+  "cyclesRun": 0,
   "mutationsApplied": 0,
-  "dryRun": false,
-  "llmAvailable": true,
-  "errorsCount": 1,
-  "provider": "NVIDIA (poolside/laguna-xs-2.1)",
-  "summary": "Cycles: 3, Applied: 0, Saved Counter-Patches: 0, Errors: 1, DryRun: false"
+  "summary": "Halted by V1 safety lock: Crash budget exhausted (3x gate): src/app/api/evolution/coherence-gate/route.ts: Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change). | PASS_TO_PASS regression: v1:gate-chain: Blocked convergent defensive no-op (2 net guard additions across 11 lines w"
 }

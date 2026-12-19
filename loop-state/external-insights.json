@@ -1,5 +1,23 @@
 [
   {
+    "id": "xr_mxu5xr8n_iqxw",
+    "timestamp": "2026-12-19T08:36:25.511Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "adapters/languages/registry.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The registry.py file is a minimal language adapter registry with good type hints and clear structure. However, it can be significantly enhanced by: 1) Adding comprehensive documentation following Python conventions, 2) Implementing a registration decorator pattern for cleaner adapter registration (inspired by Flask's extension system), 3) Adding validation for adapter contracts, 4) Providing better error messages wit",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "deterministic TypeScript narrowing",
+      "caching / memoization / deduplication",
+      "bounded concurrency / rate-limiting / queue"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 5,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu5ktxl_2z4p",
     "timestamp": "2026-12-19T08:26:22.473Z",
     "sourceRepo": "craighckby-stack/loop-v2",

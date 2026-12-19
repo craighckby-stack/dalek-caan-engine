@@ -37,7 +37,7 @@ export default function Home() {
     currentStep: 0,
     connectionStatus: { github: 'idle' as const, gemini: 'idle' as const, nvidia: 'idle' as const },
     apiKeys: { github: '', nvidiaModel: 'nvidia/nemotron-3.5-bolt-e4b' },
-    repoConfig: { owner: 'craighckby-stack', repo: 'wEn', branch: 'main' },
+    repoConfig: { owner: 'craighckby-stack', repo: 'dalek-caan-engine', branch: 'main' },
     evolutionCycle: 0,
     saturation: {
       structuralChange: 0,
@@ -116,7 +116,7 @@ export default function Home() {
   // ── Auto setup & Modal states ──
   const [tokenInput, setTokenInput] = useState('');
   const [ownerInput, setOwnerInput] = useState('craighckby-stack');
-  const [repoInput, setRepoInput] = useState('wEn');
+  const [repoInput, setRepoInput] = useState('dalek-caan-engine');
   const [branchInput, setBranchInput] = useState('main');
   const [setupError, setSetupError] = useState<string | null>(null);
   const [setupTesting, setSetupTesting] = useState(false);

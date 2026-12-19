@@ -1112,7 +1112,7 @@ Analyze the provided repository file (${relPath}) and produce a single high-prec
     githubPushResult = await autoPushChangesToGitHub({
       token: options.apiKeys,
       owner: options.targetOwner,
-      repo: options.targetRepo || 'wEn',
+      repo: options.targetRepo || 'dalek-caan-engine',
       branch: options.targetBranch || 'main',
       extraFiles: Array.from(new Set(results.flatMap((r) => r.implementedIntoSystem || []))),
     });

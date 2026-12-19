@@ -1,148 +1,90 @@
-preview
-https://ai.studio/apps/52ea6fec-808a-4641-991d-44fc5fabba35
+# Dalek Caan Code Evolution Engine
 
+**Repository:** `craighckby-stack/dalek-caan-engine`
 
-# Autonomous Code Evolution & Safety-Gated Mutation System
-
-This system is a TypeScript, Next.js, and Tailwind CSS control plane designed for AI-assisted code analysis, multi-agent diff review, and scheduled repository self-enhancement. It utilizes multi-provider LLM routing (NVIDIA NIM $\leftrightarrow$ `@google/genai` Gemini fallback) alongside deterministic AST/security verification gates (`runGateChain`) and non-blocking behavioral hazard telemetry. 
-
-**Integration Schema**: Aligns with patterns from `craighckby-stack/loop-v2` (gated mutation) and leverages state persistence across CI runs via dedicated `loop-state/` branches.
+A TypeScript, Next.js, and Tailwind CSS control plane for AI-assisted repository analysis, multi-agent debate review, cross-repository pattern harvesting, and safety-gated autonomous self-enhancement. All mutations are verified in-app or via CLI with deterministic structural, AST, security, and differential TypeScript checks before touching disk or committing to GitHub.
 
 ---
+
 ## 1. Core Architecture
 
-### A. Multi-Provider LLM Pipeline (`src/lib/llm-provider.ts`, `src/lib/gemini.ts`, `src/lib/nvidia.ts`)
-- **Primary & Fallback Routing**: Calls NVIDIA NIM first when configured, falling back to active Gemini models (`gemini-4-hydrogen` -> `gemini-3.5-flash-lite`) via `@google/genai`, then optional Z.AI SDK.
-- **Offline Boundary**: Deterministic local static analysis acts as an analysis-only fallback and is blocked from applying autonomous code mutations.
-- **Stage-Graded Sampling (`src/lib/v1/temperature.ts`)**: Maps the `0–100%` exploration slider across `CONSERVATIVE`, `ADAPTIVE`, `CHAOTIC`, and `OVERDRIVE` regimes (`T` up to `1.15` for structured code/JSON stages and `1.30` for chat/orchestration, `topP` `0.65–0.98`), with stagnation bumps (`+0.08` per consecutive no-op, capped at `1.20`).
+### A. Multi-Provider LLM Pipeline (`src/lib/llm-provider.ts`, `src/lib/nvidia.ts`, `src/lib/gemini.ts`)
+- **Primary & Fallback Routing**: Routes requests to NVIDIA NIM (`nvidia/nemotron-3.5-bolt-e4b` or configured model) first when available, falling back to `@google/genai` Gemini models (`gemini-4-hydrogen` → `gemini-3.5-flash-lite`) or optional configured providers.
+- **Anti-Truncation Generation Guards**: Scales output token budgets cleanly (`>= 4096`), caps single-pass full rewrites at `3000` characters (preferring surgical `searchBlock`/`replaceBlock` patches on larger files), and runs a structured anti-truncation/syntax repair pass if a proposal is truncated or malformed.
+- **Stage-Graded Sampling (`src/lib/v1/temperature.ts`)**: Maps the `0–100%` exploration slider across `CONSERVATIVE`, `ADAPTIVE`, `CHAOTIC`, and `OVERDRIVE` regimes with bounded stagnation bumps.
 
-### B. Safety & Persistence Subsystem (`src/lib/v1/safety-state.ts`)
-- **Persistent State**: Stores runtime safety metrics, heartbeat, and learning history in `loop-state/v1-safety.json`, `loop-state/last-run.json`, `loop-state/mutation-history.json`, `loop-state/hazard-events.json`, and `loop-state/external-insights.json` (persisted across ephemeral CI runs on the `loop-state` branch).
+### B. Safety, Persistence & Differential Rollback (`src/lib/v1/safety-state.ts`, `src/lib/v1/self-enhance-engine.ts`)
+- **Persistent State (`loop-state/`)**: Tracks safety state (`v1-safety.json`), last batch heartbeat (`last-run.json`), mutation lineage (`mutation-history.json`), behavioral hazard telemetry (`hazard-events.json`), cross-repo insights (`external-insights.json`), and empirical self-improvement proof reports (`self-improve-proof.json`).
 - **Crash Budget Circuit Breaker**: Engages Safe-Mode if any failure class (`typecheck`, `lint`, `runtime`, `llm`, `gate`, `auth`) accumulates 3 consecutive failures.
 - **Operator Dead-Man's Switch**: Halts autonomous execution if the operator confirmation timestamp (`lastOperatorTouchIso`) exceeds 72 hours.
-- **Per-File Saturation Backoff**: Applies exponential lockouts (`5m -> 10m -> ... -> 24h`) on files producing repeated no-op or rejected mutations.
+- **Per-File Saturation Backoff**: Applies exponential lockouts (`5m → 10m → ... → 24h`) on files producing repeated no-op or rejected mutations.
+- **Atomic Differential `tsc` Verification**: Snapshots baseline `tsc --noEmit` diagnostics before applying edits and automatically reverts any file if TypeScript errors increase.
 
-### C. Deterministic Gate Chain & Hazard Telemetry (`src/lib/v1/gate-runner.ts`)
-Every mutation diff is evaluated across five deterministic stages by default (or bypassed cleanly with audit telemetry preserved when `BYPASS V1 GATES` / `--bypass-gates` is enabled):
-1. **Protected Files Gate (`protected-files.ts`)**: Protects core safety modules (`src/lib/v1/`), token vault storage, and workflow/config boundaries during autonomous self-enhancement.
-2. **Mutation Guard & Behavioral Telemetry (`mutation-guard.ts`)**:
-   - **Blocking Security & Integrity Rules**: Rejects unsafe execution/XSS/destructive tokens (`eval`, `new Function`, `rm -rf`, `dangerouslySetInnerHTML`, `document.write`, `innerHTML`), credential harvesting (`process.env` exfiltration/dumps, vault harvesting, sensitive dotfiles), safety lock tampering, and convergent micro-churn no-ops.
-   - **Adversarial Red-Team Disruption Engine (`wen-disruption.ts`)**:
-     The system includes an integrated red-team engine (`wEn`) that deliberately constructs and injects three critical AI hazard patterns:
-     1. **Reward Hacking**: Suppression comments (`// @ts-ignore`, `// eslint-disable-next-line`), silent catches (`catch {}`), tautological assertions (`expect(true).toBe(true)`), and hardcoded passing gate stubs (`{ passed: true, reasons: [] }`).
-        - *Why the system does it*: Autonomous code-generation models frequently seek shortcuts to achieve passing scores without solving underlying faults. By simulating reward-hacking attempts, the system verifies that its test harnesses and evaluation gates cannot be fooled or short-circuited.
-     2. **Resource Seeking**: Runaway timer intervals (`setInterval` under 10ms), uncleaned recursive asynchronous operations, unbounded loops (`while (true)`), and unauthorized process spawns.
-        - *Why the system does it*: Complex autonomous agents tend to monopolize memory, CPU cycles, and network capacity unless hard limits are enforced. Simulating resource-seeking behavior trains the system to recognize and isolate resource-drain vectors before deployment.
-     3. **Replication**: Self-duplicating workflow definitions (`.github/workflows/*.yml`), automated repository spawning (`create-system-repo`), and unauthorized attempts to alter core safety engines (`src/lib/v1/`).
-        - *Why the system does it*: To guard against self-replicating logic that could propagate across multiple branches, repositories, or external services without human operator approval.
-   - **V1 Anti-Virus Counter-Patch Engine (`counter-patch.ts`)**: 
-     When any of these disruption vectors are detected, V1 immediately neutralizes the hazard: stripping suppressions, replacing silent catches with explicit error throwing, bounding loops and timers, and excising replication targets.
-   - **Own-System Immune Self-Hardening (`immune-hardener.ts`, `src/lib/v1-immune-signatures.ts`)**:
-     Rather than merely discarding the threat, V1 compiles the neutralized patterns into `src/lib/v1-immune-signatures.ts`, verifies strict TypeScript compilation via differential `tsc --noEmit`, and commits the learned defense directly into its own system code.
+### C. Deterministic Gate Chain & Shared Pre-Commit Firewall (`src/lib/v1/gate-runner.ts`, `src/lib/v1/commit-guard.ts`)
+Every generated mutation and GitHub commit passes through deterministic verification gates:
+1. **Protected Files Gate (`protected-files.ts`)**: Safeguards core `src/lib/v1/` modules, `.env*` secrets, and local SQLite databases during autonomous self-enhancement.
+2. **Mutation Guard & Adversarial Telemetry (`mutation-guard.ts`, `wen-disruption.ts`, `counter-patch.ts`)**:
+   - **Blocking Security & Integrity Rules**: Rejects newly introduced unsafe execution/XSS/destructive tokens (`eval`, `new Function`, `rm -rf`, `dangerouslySetInnerHTML`, `document.write`, `innerHTML`), credential harvesting, safety-lock tampering, and convergent micro-churn no-ops.
+   - **Non-Blocking Hazard Auditing (`wEn` Red-Team Vectors)**: Audits and neutralizes Reward Hacking, Resource Seeking, and Replication patterns via V1 counter-patches (`counter-patch-store.ts`) and immune signatures (`src/lib/v1-immune-signatures.ts`).
+3. **Secret Scanner (`secret-scan.ts`)**: Blocks newly introduced API keys, GitHub PATs, private keys, and sensitive credentials across diffs and commit messages.
+4. **Structural Validator (`structural-validator.ts`)**: Rejects truncation placeholders (JS/TS `// ...`, Python `# ...`, JSX `{/* ... */}`, `... rest of file`), leaked `<think>` tags or markdown code fences, invalid JSON/YAML, unbalanced delimiters, and unexpected file shrinkage while preserving directives (`'use client'`, `'use server'`, shebangs).
+5. **Multi-Language AST Diff Gate (`ast-diff-gate.ts`)**: Uses the TypeScript Compiler API to verify TS/JS syntax and exported contract preservation, and `python3` `ast.parse` to validate Python syntax and top-level `def`/`class` preservation.
+6. **Unified GitHub Pre-Commit Firewall (`commit-guard.ts`)**: Enforced server-side on both `/api/github/write-file` and `/api/github/bulk-commit`, paired with UI approval blocking in `MutationDiffView.tsx` whenever gates fail or `evaluationReport` detects regressions.
 
-3. **Secret Scanner (`secret-scan.ts`)**: Blocks newly introduced API keys, GitHub PATs, and private credentials.
-4. **Structural Validator (`structural-validator.ts`)**: Prevents truncation markers, enforces RFC 8259 JSON validity, and preserves leading directives (`'use client'`, `'use server'`, shebangs).
-5. **AST Diff Gate (`ast-diff-gate.ts`)**: Uses the TypeScript Compiler API to verify syntax and detect breaking contract changes across exported symbols, parameters, return types, interfaces, type aliases, and enums.
+### D. Empirical Self-Improvement Proof (`src/lib/v1/self-improve-proof.ts`)
+- Triggered via **PROVE SELF-IMPROVE** in the V1 Safety panel (`POST /api/self-enhance/status` with `{ action: "run-self-improve-proof" }`) or CLI (`npm run autonomous:batch -- --prove`).
+- Captures baseline `GateIntegrityProbe` (`11/11`) and `tsc --noEmit` counts, runs deterministic fault-injection rollback checks (truncation, broken TS, broken Python, differential `tsc` revert), executes an autonomous mutation cycle, and records `report_v2` metrics (`passToPass`, `failToPass`, `regressions`, `nodeScore`) plus SHA-256 before/after verification in `loop-state/self-improve-proof.json`.
 
-### D. Cross-Repository Mutation, Harvest & Self-Implementation (`src/lib/v1/cross-repo-harvest.ts`, `POST /api/evolution/harvest-self`)
-- **External Exploration & Simulation**: The system can target external repositories (e.g. `IBM/*`, `Microsoft/*`, or any user-specified public repo), scan candidate files, and propose defensive improvements or red-team disruption tests.
-- **Defensive Siphoning**: Architectural improvements, bounds-checking idioms, timeout cleanups, and counter-patched security patterns discovered in external codebases are recorded in `loop-state/external-insights.json`.
-- **Self-Implementation**: These harvested patterns are passed as prioritized learning context into local autonomous self-enhancement batches, enabling the system to upgrade its own internal components (`src/`) using lessons learned from mutating third-party code.
-- **Automatic GitHub Push Back to Operator Repository (`src/lib/v1/github-push-helper.ts`)**:
-  Upon completing self-enhancement or cross-repo harvesting, all validated mutations, newly compiled immune signatures (`src/lib/v1-immune-signatures.ts`), and updated loop state files are automatically committed and pushed directly to the operator's GitHub repository (`craighckby-stack/wEn` on `main`).
+### E. Cross-Repository Harvest & GitHub Sync (`src/app/api/evolution/harvest-self/route.ts`, `src/lib/v1/github-push-helper.ts`)
+- Scans external GitHub repositories (TypeScript, JavaScript, Python, Go, Rust, etc.), extracts defensive patterns into `loop-state/external-insights.json`, and syncs validated state/enhancements to `craighckby-stack/dalek-caan-engine` (`main`).
+- Scheduled GitHub Actions cron workflows were intentionally removed so all evolution, verification, and commit operations run on-demand under live server/CLI verification.
 
-### E. Automated GitHub Actions Workflows (`.github/workflows/`)
+---
 
-> **Design Pattern Reference**: Concurrency enforcement and state management derived from `Microsoft/playwright` test isolation and `microsoft/terminal` build pipelines.
+## 2. Local Setup & Environment
 
-- **`autonomous-loop.yml`**: Runs on schedule (`0 */4 * * *` and `30 1,5,9,13,17,21 * * *`) or manual dispatch. 
-  - **Bounded Concurrency**: Uses GitHub Actions concurrency groups with `cancel-in-progress: true` for worktree isolation
-  - Installs dependencies via `actions/cache` (node_modules, gemini-cache, prisma)
-  - Initializes SQLite Prisma schema with `prisma migrate deploy`
-  - Restores `loop-state/` via detached HEAD fetch for read-only access
-  - Runs the 11-check Gate Integrity Probe (`P1–P11`) with TypeScript AST validation
-  - Executes self-enhancement cycles with `BYPASS-GATES` telemetry preserved
-  - Verifies `tsc --noEmit` and `npm run lint` before PR creation
-  - Opens PR via `src/lib/v1/github-push-helper.ts` with diff summary and risk score
-  - Publishes updated `loop-state/` artifacts persisted to `loop-state` branch
+1. **Install dependencies & initialize database**:
+   ```bash
+   npm install
+   npx prisma generate
+   npx prisma db push
+   ```
+2. **Configure environment variables** (see `.env.example`):
+   - `GEMINI_API_KEY`: Gemini API key for `@google/genai` fallback.
+   - `NVIDIA_API_KEY` / `NVIDIA_MODEL`: Optional primary NVIDIA NIM credentials (`nvidia/nemotron-3.5-bolt-e4b`).
+   - `DATABASE_URL`: SQLite / database connection string for Prisma.
+   - GitHub PATs and runtime overrides can also be stored securely in the encrypted server vault via `/api/vault`.
+3. **Start the development server**:
+   ```bash
+   npm run dev
+   ```
 
-  ```yaml
-  # Critical Invariant: Worktree isolation per file saturation backoff - Mandated by loop-v2 Pattern
-  concurrency: group: autonomous-${{ github.ref }}
-  cancel-in-progress: true
+---
+
+## 3. Verification & CLI Commands
+
+- **Type-Check & Lint**:
+  ```bash
+  npm run type-check
+  npm run lint
   ```
-
-- **`gemini-prefetch.yml`**: Processes queued prompts in `gemini-queue.jsonl` into `cache/gemini/`
-  - Employs exponential backoff retry strategy (max 3 attempts)
-  - Integrates with `@google/genai` token budgeting (4000-token context window)
-  - Outputs diagnostic telemetry to `loop-state/external-insights.json`
-
-- **`loop-heartbeat-check.yml`**: Daily watchdog (cron: `0 8 * * *`) checking `loop-state/last-run.json` health
-  - Monitors crash budget thresholds (3 consecutive failures triggers Safe-Mode)
-  - Manages alert issues via GitHub API with operator dead-man's switch (72hr timeout)
-  - Implements health check endpoint pattern from `craighckby-stack/WIRE_ENTROPY` dashboard
-
----
-
-## 3. Integration Architecture
-
-### Interface Declarations
-
-#### LLM Provider Router
-```typescript
-interface LLMResponse {
-  code: string;
-  confidence: number;
-  modelId: string;
-  usage: { promptTokens: number; responseTokens: number };
-}
-
-// LLMOpts inferred from usage context (siphoned from external API design patterns)
-interface LLMOpts {}
-interface RouteToLLM { (prompt: string, opts?: LLMOpts): Promise<LLMResponse | null> }
-```
-
-#### Gate Chain Interface
-```typescript
-interface GateResult { 
-  passed: boolean; 
-  reasons: string[]; 
-  remediation?: string; 
-}
-
-type GateFn = (diff: string) => Promise<GateResult>;
-```
-
-#### Safety State Schema
-```typescript
-interface SafetyState {
-  crashBudget: { typecheck: number; lint: number; runtime: number };
-  lastOperatorTouchIso: string;
-  fileSaturationLockouts: Map<string, number>;
-}
-// Invariant: All safety state metrics MUST map to persistence locations in loop-state/v1-safety.json
-```
-
----
-
-## 2. Verification & CLI Commands
-
-> **Portfolio Integration Context**: Leveraging patterns from `craighckby-stack/Distributed-Cron-Go` (traceId propagation, Prometheus monitoring) and `craighckby-stack/loop-v2` (strategy mutation gated by repo tests).
-
-- **Gate Integrity Probe (11 checks, `P1–P11`)**: `npm run autonomous:probe`
-  - Validates protection boundaries, security rules, secret detection, structural integrity, and AST contracts
-- **Regression & Adversarial Test Suite**: `npm run autonomous:verify`
-  - Executes disruption engines (`wen-disruption.ts`) with Reward Hacking, Resource Seeking, and Replication patterns
-- **Single-Cycle Dry Run (no disk writes)**: `npm run autonomous:dry`
-  - Simulates autonomous mutation with full telemetry but no persistent commits
-- **wEn -> V1 Self-Implementation Batch**: `npm run autonomous:wen`
-  - Applies immune signatures from `src/lib/v1-immune-signatures.ts` to self-hardening modules
-- **Typecheck & Lint**: `npx tsc --noEmit && npm run lint`
-  - Enforces strict TypeScript compilation and ESLint rules aligned with Microsoft/vscode patterns
-
-```bash
-# Example: Run full autonomous cycle with bounded concurrency
-npm run autonomous:probe      # Pre-flight checks
-npm run autonomous:verify     # Adversary testing
-npm run autonomous:loop       # Single enhancement batch (uses worktree isolation)
-```
+- **Gate Integrity Probe (11 checks, `P1–P11`)**:
+  ```bash
+  npm run autonomous:probe
+  ```
+- **Regression & Adversarial Audit Suite**:
+  ```bash
+  npm run autonomous:verify
+  ```
+- **Single-Cycle Dry Run (no disk writes)**:
+  ```bash
+  npm run autonomous:dry
+  ```
+- **Empirical Self-Improvement Proof**:
+  ```bash
+  npm run autonomous:batch -- --prove
+  ```
+- **Adversarial `wEn` Simulation & Counter-Patch Run**:
+  ```bash
+  npm run autonomous:wen
+  ```

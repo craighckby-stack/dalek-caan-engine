@@ -47,8 +47,8 @@ export const SETUP_STEPS: { id: string; label: string; required: boolean; descri
     id: 'repo',
     label: 'Target Repository',
     required: true,
-    description: 'Which repository to evolve. (default: craighckby-stack/Darlek-Caan-vs-Jesus-Chess)',
-    placeholder: 'craighckby-stack/Darlek-Caan-vs-Jesus-Chess',
+    description: 'Which repository to evolve. (default: craighckby-stack/dalek-caan-engine)',
+    placeholder: 'craighckby-stack/dalek-caan-engine',
   },
   {
     id: 'branch',

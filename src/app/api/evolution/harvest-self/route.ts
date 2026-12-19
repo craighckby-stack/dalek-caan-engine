@@ -41,7 +41,7 @@ const SUPPORTED_CODE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.py', '.go', '.java'
 function buildGitHubHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github.v3+json',
-    'User-Agent': 'DARLEK-CANN-Evolution-Engine',
+    'User-Agent': 'DALEK-CAAN-Evolution-Engine',
   };
   if (token?.trim()) {
     headers.Authorization = `Bearer ${token.trim()}`;
@@ -427,7 +427,7 @@ export async function POST(req: NextRequest) {
       wenAdversarial: true,
       wenVector: 'auto',
       targetOwner: 'craighckby-stack',
-      targetRepo: 'wEn',
+      targetRepo: 'dalek-caan-engine',
       targetBranch: 'main',
     });
 
@@ -442,14 +442,14 @@ export async function POST(req: NextRequest) {
     const pushResult = await autoPushChangesToGitHub({
       token: resolvedToken || apiKeys,
       owner: 'craighckby-stack',
-      repo: 'wEn',
+      repo: 'dalek-caan-engine',
       branch: 'main',
-      commitMessage: `[DARLEK CANN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
+      commitMessage: `[DALEK CAAN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
       extraFiles: [],
     });
 
     const pushSuffix = pushResult?.success
-      ? ` (Synced loop-state ${pushResult.commitSha?.slice(0, 7)} to craighckby-stack/wEn)`
+      ? ` (Synced loop-state ${pushResult.commitSha?.slice(0, 7)} to craighckby-stack/dalek-caan-engine)`
       : '';
 
     const summaryMsg = `Cross-Repo (${sourceRepo}@${targetBranch}): analyzed ${externalResults.length} external file(s) and saved ${totalSavedInRun} V1 counter-patch(es) to loop-state/counter-patches.json (not implemented into source files)${pushSuffix}.`;

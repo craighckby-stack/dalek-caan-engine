@@ -52,7 +52,7 @@ export default function ChatSetupSteps({
         <input
           type="text"
           placeholder={setupStep.placeholder}
-          defaultValue="craighckby-stack/wEn"
+          defaultValue="craighckby-stack/dalek-caan-engine"
           className="dalek-input w-full px-4 py-3 text-sm"
           onChange={(e) => {
             const raw = e.target.value

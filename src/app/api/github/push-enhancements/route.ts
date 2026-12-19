@@ -306,7 +306,7 @@ if (refRes.ok) {
     const newTreeSha = treeData.sha;
 
     const timestamp = new Date().toISOString();
-    const commitMsg = `[DARLEK-CANN][${timestamp}] Deploy State Backup: ${treeItems.length} core files | ${rawOwner}/${rawRepo}@${rawBranch}`;
+    const commitMsg = `[DALEK-CAAN][${timestamp}] Deploy State Backup: ${treeItems.length} core files | ${rawOwner}/${rawRepo}@${rawBranch}`;
     const msgCheck = scanCommitMessage(commitMsg);
     if (!msgCheck.passed) {
       return NextResponse.json(

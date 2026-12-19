@@ -292,7 +292,7 @@ export async function POST(req: NextRequest) {
           wenAdversarial: true,
           wenVector: requestedVector,
           targetOwner: 'craighckby-stack',
-          targetRepo: 'wEn',
+          targetRepo: 'dalek-caan-engine',
           targetBranch: 'main',
         });
         const savedCount = report.savedCounterPatchesCount ?? 0;
@@ -345,7 +345,7 @@ export async function POST(req: NextRequest) {
           wenAdversarial: wenAdversarial === true,
           wenVector: typeof wenVector === 'string' ? wenVector : undefined,
           targetOwner: 'craighckby-stack',
-          targetRepo: 'wEn',
+          targetRepo: 'dalek-caan-engine',
           targetBranch: 'main',
         });
         return NextResponse.json({

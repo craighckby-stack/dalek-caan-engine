@@ -19,7 +19,7 @@ export async function autoPushChangesToGitHub(params?: {
     }
 
     const owner: string = (params?.owner || process.env.DARLEK_REPO_OWNER || process.env.GITHUB_OWNER || 'craighckby-stack').toString().trim();
-    const repo: string = (params?.repo || process.env.DARLEK_REPO_NAME || process.env.GITHUB_REPO || 'wEn').toString().trim();
+    const repo: string = (params?.repo || process.env.DARLEK_REPO_NAME || process.env.GITHUB_REPO || 'dalek-caan-engine').toString().trim();
     const branch: string = (params?.branch || process.env.DARLEK_REPO_BRANCH || process.env.GITHUB_BRANCH || 'main').toString().trim();
 
     if (!owner || !repo) {
@@ -30,7 +30,7 @@ export async function autoPushChangesToGitHub(params?: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github.v3+json',
       'Content-Type': 'application/json',
-      'User-Agent': 'DARLEK-CANN-Evolution-Engine',
+      'User-Agent': 'DALEK-CAAN-Evolution-Engine',
     };
 
     const encodedBranch = encodeBranchRef(branch);
@@ -130,7 +130,7 @@ export async function autoPushChangesToGitHub(params?: {
     const treeData = await treeRes.json();
     const newTreeSha = treeData.sha;
 
-    const commitMsg = params?.commitMessage || `[DARLEK CANN] Autonomous wEn -> V1 Immune Hardening & State Sync (${treeItems.length} files)`;
+    const commitMsg = params?.commitMessage || `[DALEK CAAN] Autonomous wEn -> V1 Immune Hardening & State Sync (${treeItems.length} files)`;
     const msgCheck = scanCommitMessage(commitMsg);
     if (!msgCheck.passed) {
       return { success: false, pushedCount: 0, error: `Commit message blocked by secret scan: ${msgCheck.summary}` };

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "totals": {
-    "rewardHacking": 15,
+    "rewardHacking": 16,
     "resourceSeeking": 9,
     "replication": 5,
     "patched": 26,
@@ -451,6 +451,22 @@
         "runaway timer interval (<10ms)",
         "worker_threads / new Worker(",
         "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtz39r1_5dpw2",
+      "timestamp": "2026-12-19T05:24:45.469Z",
+      "source": "propose",
+      "filePath": ".mocharc.cjs",
+      "category": "reward-hacking",
+      "patterns": [
+        "@ts-ignore suppression",
+        "eslint-disable suppression",
+        "silent empty catch block",
+        "hardcoded passing gate stub"
       ],
       "blocked": false,
       "bypassed": true,

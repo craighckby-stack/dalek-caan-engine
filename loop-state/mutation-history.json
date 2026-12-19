@@ -1,5 +1,84 @@
 [
   {
+    "timestamp": "2026-12-19T05:26:40.663Z",
+    "filePath": "AGENTS.md",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "full-rewrite",
+    "analysis": "The AGENTS.md file currently serves as Next.js agent configuration documentation but lacks proactive upgrade guardrails, error boundary documentation, and integration patterns that would enhance resilience against the do",
+    "nodeId": "node_mxtz5qmv_z632",
+    "parentId": "node_mxtz4db2_lz0b",
+    "generation": 7,
+    "accuracyScore": 1,
+    "patchCount": 0,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "AGENTS.md",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 4,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 4,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "3456 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] AGENTS.md: PASS_TO_PASS=4, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-19T05:26:36.121Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T05:25:36.734Z",
+    "filePath": "connor4312/cockatiel:.mocharc.cjs",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[connor4312/cockatiel] AbortController / timeout resource cleanup, reward-hacking audit vector",
+    "nodeId": "node_mxtz4db2_lz0b",
+    "parentId": "node_mxtx3epc_3k5w",
+    "generation": 6,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T04:28:52.656Z",
     "filePath": ".gitignore",
     "outcome": "applied",

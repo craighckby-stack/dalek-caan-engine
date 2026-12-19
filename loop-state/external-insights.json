@@ -1,5 +1,28 @@
 [
   {
+    "id": "xr_mxtz4db0_5mbr",
+    "timestamp": "2026-12-19T05:25:36.733Z",
+    "sourceRepo": "connor4312/cockatiel",
+    "branch": "master",
+    "filePath": ".mocharc.cjs",
+    "outcome": "readonly-harvested",
+    "analysis": "The .mocharc.cjs file is a minimal Mocha test runner configuration. It lacks structured error handling, environment awareness, and integration patterns found in professional test configurations (like those from Microsoft/playwright or Next.js). Modern test configs typically include reporter configurations, parallelization hints, timeout strategies per test type, and explicit failure handling. This version should be e",
+    "patternsLearned": [
+      "AbortController / timeout resource cleanup",
+      "reward-hacking audit vector"
+    ],
+    "neutralizedPatterns": [
+      "wEn reward-hacking probe (_wenRewardHackStub)",
+      "@ts-ignore suppression",
+      "eslint-disable suppression",
+      "silent empty catch block",
+      "hardcoded passing gate stub"
+    ],
+    "wenCategory": "reward-hacking",
+    "riskScore": 3,
+    "harvestedIntoSelf": true
+  },
+  {
     "id": "xr_mxtx23rd_l2fs",
     "timestamp": "2026-12-19T04:27:51.817Z",
     "sourceRepo": "craighckby-stack/Ephemeral-Mind-Gem-Core",

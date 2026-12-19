@@ -34,6 +34,12 @@
       "consecutiveNoOps": 0,
       "lockedUntilMs": 0,
       "lastTouchedMs": 1797654532655
+    },
+    "AGENTS.md": {
+      "filePath": "AGENTS.md",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797658000661
     }
   },
   "maxSaturationLockMs": 86400000

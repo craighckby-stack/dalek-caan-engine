@@ -166,7 +166,7 @@ export async function autoPushChangesToGitHub(params?: {
           {
             method: 'PATCH',
             headers,
-            body: JSON.stringify({ sha: newCommitSha, force: true }),
+            body: JSON.stringify({ sha: newCommitSha, force: false }),
           }
         );
     } else {

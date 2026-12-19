@@ -56,6 +56,24 @@ export function validateCommitPayload(input: CommitGuardInput): CommitGuardResul
     };
   }
 
+  const baseLower = sanitizedPath.split('/').pop()?.toLowerCase() || '';
+  if (baseLower === '.gitignore') {
+    const dangerousLine = input.content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line === '*' || line === '/*' || line === '?*' || line === '**' || line === '/**');
+    if (dangerousLine) {
+      return {
+        passed: false,
+        sanitizedPath,
+        reasons: [
+          `Commit blocked: ".gitignore" contains catastrophic blanket wildcard "${dangerousLine}" that ignores the repository.`,
+        ],
+        warnings,
+      };
+    }
+  }
+
   const secretCheck = scanCodeForSecrets(input.content, sanitizedPath);
   if (!secretCheck.passed) {
     reasons.push(`V1 Secret Scan blocked "${sanitizedPath}": ${secretCheck.summary}`);

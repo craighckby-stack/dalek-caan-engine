@@ -11,7 +11,7 @@ import type {
   V1HazardEvent,
   V1HazardLedgerSummary,
   WenDisruptionCategory,
-} from '@/lib/types';
+} from '../types';
 
 interface StoredHazardLedger {
   version: 1;

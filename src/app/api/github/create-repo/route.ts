@@ -246,7 +246,7 @@ export async function POST(req: NextRequest) {
     const treeData = await treeRes.json();
     const newTreeSha = treeData.sha;
 
-    const commitMsg = `[DARLEK CANN] Deploy Initial Codebase: ${filesToPush.length} source files`;
+    const commitMsg = `[DALEK CAAN] Deploy Initial Codebase: ${filesToPush.length} source files`;
     const commitBody: Record<string, unknown> = {
       message: commitMsg,
       tree: newTreeSha,

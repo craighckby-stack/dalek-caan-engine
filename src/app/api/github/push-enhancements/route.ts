@@ -117,6 +117,19 @@ const ENHANCEMENT_FILES = [
   'prisma/schema.prisma',
   'scripts/run-autonomous-batch.ts',
   'scripts/verify-v1-audit.ts',
+  'src/components/ui/toast.tsx',
+  'src/components/ui/toaster.tsx',
+  'src/context/GlobalProviders.tsx',
+  'src/core/types.ts',
+  'src/data/brain-dna/index.ts',
+  'src/hooks/useSystemBootstrap.ts',
+  'src/lib/LifecycleManager.ts',
+  'src/lib/persistence/hazard-ledger.ts',
+  'src/lib/telemetry.ts',
+  'src/lib/v1/github-push-helper.ts',
+  'src/lib/v1/types.ts',
+  'src/middleware/SecurityMiddleware.ts',
+  'src/state/brain-runtime.ts',
 ];
 
 /** Evaluates POST cleanly within route.ts. */
@@ -178,6 +191,7 @@ export async function POST(req: NextRequest) {
       Authorization: `Bearer ${cleanToken}`,
       Accept: 'application/vnd.github.v3+json',
       'Content-Type': 'application/json',
+      'User-Agent': 'DALEK-CAAN-Evolution-Engine',
     };
 
     const verifyRepoRes = await fetch(`https://api.github.com/repos/${cleanOwner}/${cleanRepo}`, { headers });
@@ -365,7 +379,7 @@ if (refRes.ok) {
           {
             method: 'PATCH',
             headers,
-            body: JSON.stringify({ sha: newCommitSha, force: true }),
+            body: JSON.stringify({ sha: newCommitSha, force: false }),
           }
         )
       : await fetch(

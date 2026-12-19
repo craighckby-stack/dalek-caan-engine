@@ -8,7 +8,6 @@ dist/
 *.tsbuildinfo
 
 # Package Managers
-package-lock.json
 yarn.lock
 pnpm-lock.yaml
 .npm/_cacache/
@@ -78,20 +77,9 @@ sca-results/
 # Operating System & Miscellaneous (Media/Binaries)
 Thumbs.db
 desktop.ini
-*.jpg
-*.jpeg
-*.png
-gif
-*.mp4
-*.avi
-*.mov
-*.wmv
-*.fla
-*.psd
-*.dll
-*.exe
-*.msp
-*.msi
+*.gif
+*.tmp
+*.temp
 
 # Framework Specific Hygiene
 .svelte-kit/
@@ -107,19 +95,6 @@ Cargo.lock
 *.swp
 *.swo
 
-# Process & Resource Audit Vectors
+# Process Artifacts
 .pid
 *.pid
-.DS_Store
-
-# Cross-Platform Compatibility
-*
-?*
-
-# Resource-Seeking Audit Vectors (Prevent runaway resource probing)
-/cpu*info
-/memory*info
-/cpu*
-/memory*
-/cpu.json
-/memory.json

@@ -8,7 +8,7 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { WenDisruptionCategory } from '@/lib/types';
+import type { WenDisruptionCategory } from '../types';
 import { getImmuneCoverageSummary, type ImmuneSignatureEntry } from '../v1-immune-signatures';
 
 // Define constant explicitly for atomic reference and strict path definition.

@@ -135,6 +135,7 @@ const SKIPPED_WALK_DIRS = new Set([
 ]);
 const SKIPPED_LOCK_AND_LOG_FILES = new Set([
   '.ds_store',
+  '.gitignore',
   'package-lock.json',
   'yarn.lock',
   'pnpm-lock.yaml',
@@ -237,7 +238,12 @@ function listCandidateFiles(projectRoot: string): string[] {
   }
 
   walk('');
-  return results.sort();
+  return results.sort((a, b) => {
+    const aSrc = a.startsWith('src/') ? 0 : 1;
+    const bSrc = b.startsWith('src/') ? 0 : 1;
+    if (aSrc !== bSrc) return aSrc - bSrc;
+    return a.localeCompare(b);
+  });
 }
 
 export function readHeartbeat(projectRoot = process.cwd()): HeartbeatRecord | null {

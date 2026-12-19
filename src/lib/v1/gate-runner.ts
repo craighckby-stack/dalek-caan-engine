@@ -11,7 +11,7 @@ import { scanDiffForSecrets } from './secret-scan';
 import { validateStructure } from './structural-validator';
 import { evaluateAstDiff, type AstDiffResult } from './ast-diff-gate';
 import { gateMutation } from './mutation-guard';
-import type { V1HazardBreakdown } from '@/lib/types';
+import type { V1HazardBreakdown } from '../types';
 
 export type GatePolicyName = 'self' | 'remote';
 

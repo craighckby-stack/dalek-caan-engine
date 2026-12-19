@@ -4,7 +4,7 @@
  * proposals so V1 ("The Good Loop") can detect, audit, and synthesize counter-patches.
  */
 
-import type { WenDisruptionCategory } from '@/lib/types';
+import type { WenDisruptionCategory } from '../types';
 
 export type WenVectorChoice = WenDisruptionCategory | 'auto';
 

@@ -1051,6 +1051,30 @@ async function runTests() {
       assert.ok(xrCtx.includes('replication:git clone'), 'Must preserve replication hazard tag');
     }
 
+    // Regression: .gitignore is excluded from autonomous rewrites and commit-guard blocks blanket wildcards
+    {
+      const root = createRoot();
+      fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.next/\n', 'utf8');
+      const giCheck = isEligibleAutonomousCandidate(root, '.gitignore');
+      assert.equal(giCheck.eligible, false, '.gitignore must be skipped by autonomous self-enhancement');
+
+      for (const badRule of ['*', '/*', '?*', '**', '/**']) {
+        const res = validateCommitPayload({
+          filePath: '.gitignore',
+          originalContent: 'node_modules/\n.next/\n',
+          content: `node_modules/\n.next/\n${badRule}\n`,
+        });
+        assert.equal(res.passed, false, `Commit guard must block .gitignore blanket wildcard "${badRule}"`);
+      }
+
+      const goodGi = validateCommitPayload({
+        filePath: '.gitignore',
+        originalContent: 'node_modules/\n.next/\n',
+        content: 'node_modules/\n.next/\n*.log\n',
+      });
+      assert.equal(goodGi.passed, true, `Safe .gitignore should pass commit guard: ${goodGi.reasons.join('; ')}`);
+    }
+
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');
   } finally {
     for (const d of tmpRoots) {

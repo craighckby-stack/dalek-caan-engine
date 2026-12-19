@@ -392,7 +392,7 @@ export async function POST(req: NextRequest) {
     const { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys);
     const hasLlm = hasExternalLlmConfigured(apiKeys);
     const sourceRepo = `${cleanOwner}/${cleanRepo}`;
-    const useWen = wenAdversarial !== false;
+    const useWen = shouldApplySelf ? wenAdversarial === true : wenAdversarial !== false;
 
     const externalResults: Array<{
       filePath: string;

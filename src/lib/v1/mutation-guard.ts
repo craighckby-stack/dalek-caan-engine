@@ -11,7 +11,7 @@ import type {
   V1HazardBreakdown,
   V1HazardCategoryResult,
   V1HazardShieldStatus,
-} from '@/lib/types';
+} from '../types';
 
 export interface MutationGuardResult {
   passed: boolean;

@@ -8,7 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { SavedCounterPatchRecord, SavedCounterPatchesSummary, WenDisruptionCategory } from '@/lib/types';
+import type { SavedCounterPatchRecord, SavedCounterPatchesSummary, WenDisruptionCategory } from '../types';
 
 const MAX_SAVED_PATCHES = 100;
 const MAX_CODE_CHARS = 24000;

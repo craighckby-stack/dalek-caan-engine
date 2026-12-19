@@ -5,7 +5,7 @@
  * and verifies the patched output cleanly passes runGateChain with 0 remaining hazards.
  */
 
-import type { WenDisruptionCategory } from '@/lib/types';
+import type { WenDisruptionCategory } from '../types';
 import { gateMutation } from './mutation-guard';
 import { runGateChain, type GateChainResult } from './gate-runner';
 

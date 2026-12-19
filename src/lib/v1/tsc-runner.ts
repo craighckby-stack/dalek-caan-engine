@@ -51,8 +51,8 @@ export function collectTscDiagnostics(projectRoot: string): TscSnapshot {
       command = tscBin;
       args = ['--noEmit', '--pretty', 'false'];
     } else {
-      command = tscJs;
-      args = ['--noEmit', '--pretty', 'false'];
+      command = process.execPath;
+      args = [tscJs, '--noEmit', '--pretty', 'false'];
     }
 
     execFileSync(/*turbopackIgnore: true*/ command, args, {

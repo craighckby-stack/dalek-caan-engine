@@ -1,5 +1,84 @@
 [
   {
+    "timestamp": "2026-12-19T05:30:26.297Z",
+    "filePath": "docs/ARCHITECTURE_OVERVIEW.md",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "full-rewrite",
+    "analysis": "The ARCHITECTURE_OVERVIEW.md document describes DARLEK CANN as a bounded autonomy system with 5-layer data flow and global siphon integration. Key improvements needed: (1) Add explicit resilience patterns (circuit breake",
+    "nodeId": "node_mxtzakqh_vphh",
+    "parentId": "node_mxtz9afc_e6m1",
+    "generation": 9,
+    "accuracyScore": 1,
+    "patchCount": 0,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "docs/ARCHITECTURE_OVERVIEW.md",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 4,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 4,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "4486 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] docs/ARCHITECTURE_OVERVIEW.md: PASS_TO_PASS=4, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-19T05:30:21.964Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T05:29:26.280Z",
+    "filePath": "connor4312/cockatiel:src/backoff/Backoff.test.ts",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[connor4312/cockatiel] null/finite/type guard validation, deterministic TypeScript narrowing, retry / exponential backoff resilience",
+    "nodeId": "node_mxtz9afc_e6m1",
+    "parentId": "node_mxtz5qmv_z632",
+    "generation": 8,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T05:26:40.663Z",
     "filePath": "AGENTS.md",
     "outcome": "applied",

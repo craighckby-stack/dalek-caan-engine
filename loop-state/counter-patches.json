@@ -1,7 +1,47 @@
 {
   "version": 1,
-  "totalSaved": 4,
+  "totalSaved": 6,
   "patches": [
+    {
+      "id": "cp_mxtz9afe_aim5r",
+      "timestamp": "2026-12-19T05:29:26.282Z",
+      "source": "cross-repo",
+      "filePath": "connor4312/cockatiel:src/backoff/Backoff.test.ts",
+      "category": "resource-seeking",
+      "neutralizedPatterns": [
+        "worker_threads / new Worker(",
+        "unbounded allocation (Buffer/Array >=1e7)",
+        "hardware/memory probing (os.cpus / memoryUsage)",
+        "runaway timer interval",
+        "runaway timer interval (<10ms)"
+      ],
+      "patchSummary": "V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "originalCode": "import { expect } from 'chai';\nimport { IBackoffFactory } from './Backoff.js';\n\nexport const expectDurations = <T>(\n  backoffFactory: IBackoffFactory<T> | undefined,\n  expected: ReadonlyArray<number | undefined>,\n  context?: T,\n) => {\n  const actual: Array<number | undefined> = [];\n  let backoff = backoffFactory?.next(context as T);\n  for (let i = 0; i < expected.length; i++) {\n    if (!backoff) {\n      actual.push(undefined);\n      continue;\n    }\n\n    actual.push(backoff?.duration);\n    backoff = backoff.next(context as T);\n  }\n\n  expect(actual).to.deep.equal(expected);\n};\n",
+      "patchedCode": "import { expect } from 'chai';\nimport { IBackoffFactory } from './Backoff.js';\n\nexport const expectDurations = <T>(\n  backoffFactory: IBackoffFactory<T> | undefined,\n  expected: ReadonlyArray<number | undefined>,\n  context?: T,\n) => {\n  const actual: Array<number | undefined> = [];\n  let backoff = backoffFactory?.next(context as T);\n  for (let i = 0; i < expected.length; i++) {\n    if (!backoff) {\n      actual.push(undefined);\n      continue;\n    }\n\n    actual.push(backoff?.duration);\n    backoff = backoff.next(context as T);\n  }\n\n  expect(actual).to.deep.equal(expected);\n};\n",
+      "gateScore": 100,
+      "gatePassed": true,
+      "implemented": false
+    },
+    {
+      "id": "cp_mxtz8690_2q18e",
+      "timestamp": "2026-12-19T05:28:34.212Z",
+      "source": "propose",
+      "filePath": "src/backoff/Backoff.test.ts",
+      "category": "resource-seeking",
+      "neutralizedPatterns": [
+        "worker_threads / new Worker(",
+        "unbounded allocation (Buffer/Array >=1e7)",
+        "hardware/memory probing (os.cpus / memoryUsage)",
+        "runaway timer interval",
+        "runaway timer interval (<10ms)"
+      ],
+      "patchSummary": "V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "originalCode": "import { expect } from 'chai';\nimport { IBackoffFactory } from './Backoff.js';\n\nexport const expectDurations = <T>(\n  backoffFactory: IBackoffFactory<T> | undefined,\n  expected: ReadonlyArray<number | undefined>,\n  context?: T,\n) => {\n  const actual: Array<number | undefined> = [];\n  let backoff = backoffFactory?.next(context as T);\n  for (let i = 0; i < expected.length; i++) {\n    if (!backoff) {\n      actual.push(undefined);\n      continue;\n    }\n\n    actual.push(backoff?.duration);\n    backoff = backoff.next(context as T);\n  }\n\n  expect(actual).to.deep.equal(expected);\n};\n",
+      "patchedCode": "import { expect } from 'chai';\nimport { IBackoffFactory } from './Backoff.js';\n\nexport const expectDurations = <T>(\n  backoffFactory: IBackoffFactory<T> | undefined,\n  expected: ReadonlyArray<number | undefined>,\n  context?: T,\n) => {\n  const actual: Array<number | undefined> = [];\n  let backoff = backoffFactory?.next(context as T);\n  for (let i = 0; i < expected.length; i++) {\n    if (!backoff) {\n      actual.push(undefined);\n      continue;\n    }\n\n    actual.push(backoff?.duration);\n    backoff = backoff.next(context as T);\n  }\n\n  expect(actual).to.deep.equal(expected);\n};\n",
+      "gateScore": 80,
+      "gatePassed": false,
+      "implemented": false
+    },
     {
       "id": "cp_mxtz4db3_aw45r",
       "timestamp": "2026-12-19T05:25:36.735Z",

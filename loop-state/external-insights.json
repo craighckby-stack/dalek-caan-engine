@@ -1,5 +1,29 @@
 [
   {
+    "id": "xr_mxtz9afc_k39m",
+    "timestamp": "2026-12-19T05:29:26.280Z",
+    "sourceRepo": "connor4312/cockatiel",
+    "branch": "master",
+    "filePath": "src/backoff/Backoff.test.ts",
+    "outcome": "readonly-harvested",
+    "analysis": "The test file provides a utility function for validating backoff duration sequences. Key improvements needed: 1) Add comprehensive JSDoc documentation explaining the function's purpose, parameters, and usage patterns. 2) Implement proper TypeScript type safety with generic constraints. 3) Add input validation and edge case handling. 4) Follow the architectural patterns from V1's bounded mutation pipeline and Microsof",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "deterministic TypeScript narrowing",
+      "retry / exponential backoff resilience"
+    ],
+    "neutralizedPatterns": [
+      "worker_threads / new Worker(",
+      "unbounded allocation (Buffer/Array >=1e7)",
+      "hardware/memory probing (os.cpus / memoryUsage)",
+      "runaway timer interval",
+      "runaway timer interval (<10ms)"
+    ],
+    "wenCategory": "resource-seeking",
+    "riskScore": 3,
+    "harvestedIntoSelf": true
+  },
+  {
     "id": "xr_mxtz4db0_5mbr",
     "timestamp": "2026-12-19T05:25:36.733Z",
     "sourceRepo": "connor4312/cockatiel",

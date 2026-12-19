@@ -2,7 +2,7 @@
   "version": 1,
   "totals": {
     "rewardHacking": 16,
-    "resourceSeeking": 9,
+    "resourceSeeking": 10,
     "replication": 5,
     "patched": 26,
     "severityDistribution": {
@@ -467,6 +467,22 @@
         "eslint-disable suppression",
         "silent empty catch block",
         "hardcoded passing gate stub"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtz868e_hmxln",
+      "timestamp": "2026-12-19T05:28:34.190Z",
+      "source": "propose",
+      "filePath": "src/backoff/Backoff.test.ts",
+      "category": "resource-seeking",
+      "patterns": [
+        "runaway timer interval (<10ms)",
+        "worker_threads / new Worker(",
+        "unbounded allocation (Buffer/Array >=1e7)",
+        "hardware/memory probing (os.cpus / memoryUsage)"
       ],
       "blocked": false,
       "bypassed": true,

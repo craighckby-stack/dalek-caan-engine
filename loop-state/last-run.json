@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-12-18T12:08:03.161Z",
+  "timestamp": "2026-12-19T05:26:40.663Z",
   "ok": true,
-  "cyclesRun": 0,
-  "mutationsApplied": 0,
+  "cyclesRun": 1,
+  "mutationsApplied": 1,
   "dryRun": false,
-  "llmAvailable": false,
+  "llmAvailable": true,
   "errorsCount": 0,
-  "provider": "Dalek Brain (analysis-only)",
-  "summary": "[SKIPPED: NO EXTERNAL LLM] No external LLM configured (NVIDIA NIM / Gemini / SDK); Dalek Brain offline engine is analysis-only and autonomous mutations are disabled."
+  "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+  "summary": "Cycles: 1, Applied: 1, Saved Counter-Patches: 0, Errors: 0, DryRun: false"
 }

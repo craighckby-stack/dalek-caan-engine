@@ -40,6 +40,12 @@
       "consecutiveNoOps": 0,
       "lockedUntilMs": 0,
       "lastTouchedMs": 1797658000661
+    },
+    "docs/ARCHITECTURE_OVERVIEW.md": {
+      "filePath": "docs/ARCHITECTURE_OVERVIEW.md",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797658226296
     }
   },
   "maxSaturationLockMs": 86400000

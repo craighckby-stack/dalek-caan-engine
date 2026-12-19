@@ -1073,6 +1073,29 @@ async function runTests() {
         content: 'node_modules/\n.next/\n*.log\n',
       });
       assert.equal(goodGi.passed, true, `Safe .gitignore should pass commit guard: ${goodGi.reasons.join('; ')}`);
+
+      // Regression: Next.js auto-generated AGENTS.md and next-env.d.ts stay ineligible, and src/ code precedes root configs/docs
+      const priorityRoot = createRoot();
+      clearSafeMode(priorityRoot);
+      fs.writeFileSync(path.join(priorityRoot, 'AGENTS.md'), '# Auto-generated Next.js doc\n', 'utf8');
+      fs.writeFileSync(path.join(priorityRoot, 'next-env.d.ts'), '/// <reference types="next" />\n', 'utf8');
+      fs.writeFileSync(path.join(priorityRoot, 'eslint.config.mjs'), 'export default [];\n', 'utf8');
+      fs.mkdirSync(path.join(priorityRoot, 'docs'), { recursive: true });
+      fs.writeFileSync(path.join(priorityRoot, 'docs', 'ARCHITECTURE_OVERVIEW.md'), '# Overview\n', 'utf8');
+
+      assert.equal(isEligibleAutonomousCandidate(priorityRoot, 'AGENTS.md').eligible, false, 'AGENTS.md must be ineligible');
+      assert.equal(isEligibleAutonomousCandidate(priorityRoot, 'next-env.d.ts').eligible, false, 'next-env.d.ts must be ineligible');
+
+      const priorityBatch = await runAutonomousSelfEnhanceBatch({
+        cycles: 1,
+        dryRun: true,
+        projectRoot: priorityRoot,
+      });
+      assert.equal(
+        priorityBatch.results[0]?.filePath.startsWith('src/'),
+        true,
+        `Autonomous discovery must prioritize src/ files over root configs/docs (picked: ${priorityBatch.results[0]?.filePath})`
+      );
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

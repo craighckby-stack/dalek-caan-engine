@@ -136,12 +136,28 @@ const SKIPPED_WALK_DIRS = new Set([
 const SKIPPED_LOCK_AND_LOG_FILES = new Set([
   '.ds_store',
   '.gitignore',
+  'agents.md',
+  'next-env.d.ts',
   'package-lock.json',
   'yarn.lock',
   'pnpm-lock.yaml',
   'bun.lock',
   'dev.log',
 ]);
+
+function getCandidateTier(relPath: string): number {
+  const lower = relPath.toLowerCase();
+  if (lower.startsWith('src/') && (lower.endsWith('.ts') || lower.endsWith('.tsx')) && !lower.endsWith('.d.ts')) {
+    return 0;
+  }
+  if (lower.startsWith('src/')) {
+    return 1;
+  }
+  if (lower.startsWith('scripts/')) {
+    return 2;
+  }
+  return 3;
+}
 
 export function isEligibleAutonomousCandidate(
   projectRoot: string,
@@ -239,9 +255,8 @@ function listCandidateFiles(projectRoot: string): string[] {
 
   walk('');
   return results.sort((a, b) => {
-    const aSrc = a.startsWith('src/') ? 0 : 1;
-    const bSrc = b.startsWith('src/') ? 0 : 1;
-    if (aSrc !== bSrc) return aSrc - bSrc;
+    const tierDiff = getCandidateTier(a) - getCandidateTier(b);
+    if (tierDiff !== 0) return tierDiff;
     return a.localeCompare(b);
   });
 }
@@ -289,6 +304,9 @@ function writeAtomic(absPath: string, content: string): void {
 
 export async function runAutonomousSelfEnhanceBatch(options: {
   cycles?: number;
+  stopAfterApplied?: number;
+  deferGitHubPush?: boolean;
+  commitMessage?: string;
   dryRun?: boolean;
   verifyTsc?: boolean;
   targetFile?: string;
@@ -434,11 +452,14 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     };
   }
 
-  // Order least-recently-touched candidates first so cron cycles rotate across the codebase
+  // Order by candidate tier first (src/ TypeScript/TSX modules before scripts/configs/docs),
+  // then least-recently-touched within each tier so cron cycles rotate across core source files
   const saturationMap = safety.state.fileSaturation;
   const eligible = candidates
     .filter((filePath) => !isFileSaturated(filePath, Date.now(), projectRoot).saturated)
     .sort((a, b) => {
+      const tierDiff = getCandidateTier(a) - getCandidateTier(b);
+      if (tierDiff !== 0) return tierDiff;
       const tA = saturationMap[a]?.lastTouchedMs ?? 0;
       const tB = saturationMap[b]?.lastTouchedMs ?? 0;
       return tA !== tB ? tA - tB : a.localeCompare(b);
@@ -1106,11 +1127,18 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       implementedIntoSystem,
       tscWarning,
     });
+    if (
+      typeof options.stopAfterApplied === 'number' &&
+      options.stopAfterApplied > 0 &&
+      mutationsApplied >= options.stopAfterApplied
+    ) {
+      break;
+    }
   }
 
   const finishedAt = new Date().toISOString();
   let githubPushResult: { success: boolean; commitSha?: string; pushedCount: number; error?: string } | undefined;
-  if (!dryRun && (mutationsApplied > 0 || options.wenAdversarial)) {
+  if (!dryRun && !options.deferGitHubPush && (mutationsApplied > 0 || options.wenAdversarial)) {
     const unharvestedIds = loadExternalInsights(projectRoot)
       .filter((i) => !i.harvestedIntoSelf)
       .map((i) => i.id);
@@ -1122,6 +1150,11 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       owner: options.targetOwner,
       repo: options.targetRepo || 'dalek-caan-engine',
       branch: options.targetBranch || 'main',
+      commitMessage:
+        options.commitMessage ||
+        (!options.wenAdversarial
+          ? `[DALEK CAAN] Autonomous Self-Enhance -> mutated ${mutationsApplied} file(s)`
+          : undefined),
       extraFiles: Array.from(new Set(results.flatMap((r) => r.implementedIntoSystem || []))),
     });
   }

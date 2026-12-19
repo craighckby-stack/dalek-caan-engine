@@ -259,6 +259,10 @@ export function useQuickActions(params: UseQuickActionsParams) {
             const data = await res.json();
 
             if (data.files) {
+              const activeBranch =
+                typeof data.resolvedBranch === 'string' && data.resolvedBranch.trim()
+                  ? data.resolvedBranch.trim()
+                  : repoConfig.branch;
               setScannedFiles(data.files);
               setSelectedFileIndex(-1);
               const truncatedNote = data.truncated ? '\n\n[WARNING] Repository tree exceeded GitHub API entry limit and is truncated.' : '';
@@ -266,10 +270,14 @@ export function useQuickActions(params: UseQuickActionsParams) {
                 typeof data.excludedCount === 'number' && data.excludedCount > 0
                   ? `\nFiltered out ${data.excludedCount} non-source entries (logs/artifacts: ${data.excludedBreakdown?.artifactsAndLogs ?? 0}, build/deps: ${data.excludedBreakdown?.dependenciesAndBuild ?? 0}, legal/locks: ${data.excludedBreakdown?.legalAndMeta ?? 0}).`
                   : '';
-              const summary = `Repository scanned. ${data.total} executable/config files found.${excludedNote}\n\n${data.files.slice(0, 15).map((f: GitHubFile, i: number) => `  ${i + 1}. ${f.path} (${(f.size / 1024).toFixed(1)}KB)`).join('\n')}${data.total > 15 ? `\n  ... and ${data.total - 15} more` : ''}${truncatedNote}\n\nType a number to select a file, then PROPOSE MUTATION.`;
+              const summary = `Repository scanned (${activeBranch}). ${data.total} executable/config files found.${excludedNote}\n\n${data.files.slice(0, 15).map((f: GitHubFile, i: number) => `  ${i + 1}. ${f.path} (${(f.size / 1024).toFixed(1)}KB)`).join('\n')}${data.total > 15 ? `\n  ... and ${data.total - 15} more` : ''}${truncatedNote}\n\nType a number to select a file, then PROPOSE MUTATION.`;
               setMessages((prev) => [...prev, createMessage('caan', summary)]);
-              setSystemState((prev) => ({ ...prev, evolutionCycle: prev.evolutionCycle + 1 }));
-              addLogEntry('SCAN', `Scanned ${repoConfig.owner}/${repoConfig.repo} — ${data.total} files${data.excludedCount ? ` (${data.excludedCount} excluded)` : ''}${data.truncated ? ' (TRUNCATED)' : ''}.`);
+              setSystemState((prev) => ({
+                ...prev,
+                evolutionCycle: prev.evolutionCycle + 1,
+                repoConfig: { ...prev.repoConfig, branch: activeBranch },
+              }));
+              addLogEntry('SCAN', `Scanned ${repoConfig.owner}/${repoConfig.repo}@${activeBranch} — ${data.total} files${data.excludedCount ? ` (${data.excludedCount} excluded)` : ''}${data.truncated ? ' (TRUNCATED)' : ''}.`);
             } else {
               addCaanMessage(`Scan failed: ${data.error || 'Unknown error'}`);
               addLogEntry('ERROR', 'Repository scan failed.');

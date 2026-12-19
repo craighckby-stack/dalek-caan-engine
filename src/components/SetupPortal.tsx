@@ -268,8 +268,8 @@ export default function SetupPortal({
               <div className="flex gap-1.5">
                 <input
                   type="text"
-                  placeholder="nvidia/nemotron-3.5-bolt-e4b"
-                  value={systemState.apiKeys.nvidiaModel || 'nvidia/nemotron-3.5-bolt-e4b'}
+                  placeholder="poolside/laguna-xs-2.1"
+                  value={systemState.apiKeys.nvidiaModel || 'poolside/laguna-xs-2.1'}
                   onChange={(e) => onUpdateKey('nvidiaModel', e.target.value)}
                   className="flex-1 min-w-0 px-2 py-1.5 text-[10px] text-gray-200 bg-[#060000] border border-white/10 rounded font-mono focus:border-[#76b900]/60 focus:outline-none"
                 />

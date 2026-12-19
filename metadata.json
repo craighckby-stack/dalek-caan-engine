@@ -29,6 +29,7 @@
     "agentOrchestration": {"enabled": true, "maxAgents": 128, "agentTtlSeconds": 7200, "agentPool": "distributed-state-managed"},
     "chessSimulation": {"enabled": true, "boardSize": 8, "maxPlies": 1000, "perftBenchmark": true}
   },
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"],
   "requestFramePermissions": [],
   "externalAccess": {"allowedDomains": [], "apiKeys": [], "oauthClients": [], "rateLimits": {"default": 200, "burst": 100}},
   "mutationControls": {

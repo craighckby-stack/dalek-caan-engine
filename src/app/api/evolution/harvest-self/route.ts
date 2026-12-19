@@ -175,11 +175,14 @@ export async function POST(req: NextRequest) {
           typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel)
             ? hallucinationLevel
             : undefined;
+        const hasExplicitTarget = typeof targetLocalFile === 'string' && targetLocalFile.trim().length > 0;
         selfEnhanceReport = await runAutonomousSelfEnhanceBatch({
-          cycles: 1,
+          cycles: hasExplicitTarget ? 1 : 3,
+          stopAfterApplied: 1,
+          deferGitHubPush: true,
           dryRun: false,
           verifyTsc: true,
-          targetFile: typeof targetLocalFile === 'string' ? targetLocalFile : undefined,
+          targetFile: hasExplicitTarget ? targetLocalFile.trim() : undefined,
           apiKeys,
           hallucinationLevel: parsedHallucination,
           wenAdversarial: false,
@@ -193,20 +196,30 @@ export async function POST(req: NextRequest) {
         if (selfEnhanceReport.mutationsApplied > 0) {
           markInsightsHarvested([insight.id], projectRoot);
         }
-        githubPushResult =
-          selfEnhanceReport.githubPushResult ||
-          (await autoPushChangesToGitHub({
-            token: resolveGithubToken(token) || apiKeys,
-            owner: 'craighckby-stack',
-            repo: 'dalek-caan-engine',
-            branch: 'main',
-            commitMessage: `[DALEK CAAN] Siphoned ${sourceRepo}:${insight.filePath} -> self-mutated ${mutatedFiles.length} file(s)`,
-            extraFiles: mutatedFiles,
-          }));
+        githubPushResult = await autoPushChangesToGitHub({
+          token: resolveGithubToken(token) || apiKeys,
+          owner: 'craighckby-stack',
+          repo: 'dalek-caan-engine',
+          branch: 'main',
+          commitMessage: `[DALEK CAAN] Siphoned ${sourceRepo}:${insight.filePath} -> self-mutated ${mutatedFiles.length} file(s)`,
+          extraFiles: mutatedFiles,
+        });
       }
 
+      const safetyOrBatchError =
+        selfEnhanceReport?.blockedBySafety ||
+        (selfEnhanceReport && !selfEnhanceReport.ok
+          ? selfEnhanceReport.results.find((r) => r.error)?.error || 'Self-enhancement batch failed.'
+          : undefined);
+      const pushError =
+        githubPushResult && !githubPushResult.success
+          ? githubPushResult.error || 'GitHub sync failed.'
+          : undefined;
+      const opError = safetyOrBatchError || pushError;
+
       return NextResponse.json({
-        success: true,
+        success: !opError,
+        error: opError,
         insight,
         hazardTags,
         counterPatchSavedId,
@@ -547,11 +560,17 @@ export async function POST(req: NextRequest) {
       typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel)
         ? hallucinationLevel
         : undefined;
+    const hasExplicitTarget = typeof targetLocalFile === 'string' && targetLocalFile.trim().length > 0;
     const selfEnhanceReport = await runAutonomousSelfEnhanceBatch({
-      cycles: Math.min(3, Math.max(1, externalResults.length)),
+      cycles:
+        shouldApplySelf && !hasExplicitTarget
+          ? Math.max(3, Math.min(5, externalResults.length + 2))
+          : Math.min(3, Math.max(1, externalResults.length)),
+      stopAfterApplied: shouldApplySelf ? Math.min(2, Math.max(1, externalResults.length)) : undefined,
+      deferGitHubPush: true,
       dryRun: !shouldApplySelf,
       verifyTsc: shouldApplySelf,
-      targetFile: typeof targetLocalFile === 'string' ? targetLocalFile : undefined,
+      targetFile: hasExplicitTarget ? targetLocalFile.trim() : undefined,
       apiKeys,
       hallucinationLevel: parsedHallucination,
       wenAdversarial: !shouldApplySelf,
@@ -573,18 +592,16 @@ export async function POST(req: NextRequest) {
       externalResults.filter((r) => r.neutralizedPatterns.length > 0).length +
       (selfEnhanceReport.savedCounterPatchesCount ?? 0);
 
-    const pushResult =
-      selfEnhanceReport.githubPushResult ||
-      (await autoPushChangesToGitHub({
-        token: resolvedToken || apiKeys,
-        owner: 'craighckby-stack',
-        repo: 'dalek-caan-engine',
-        branch: 'main',
-        commitMessage: shouldApplySelf
-          ? `[DALEK CAAN] Siphoned ${sourceRepo} -> mutated ${mutatedSelfFiles.length} self file(s) & ${totalSavedInRun} counter-patch(es)`
-          : `[DALEK CAAN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
-        extraFiles: mutatedSelfFiles,
-      }));
+    const pushResult = await autoPushChangesToGitHub({
+      token: resolvedToken || apiKeys,
+      owner: 'craighckby-stack',
+      repo: 'dalek-caan-engine',
+      branch: 'main',
+      commitMessage: shouldApplySelf
+        ? `[DALEK CAAN] Siphoned ${sourceRepo} -> mutated ${mutatedSelfFiles.length} self file(s) & ${totalSavedInRun} counter-patch(es)`
+        : `[DALEK CAAN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
+      extraFiles: mutatedSelfFiles,
+    });
 
     const pushSuffix = pushResult?.success
       ? ` (Synced ${pushResult.pushedCount} file(s) at ${pushResult.commitSha?.slice(0, 7)} to craighckby-stack/dalek-caan-engine)`
@@ -594,8 +611,19 @@ export async function POST(req: NextRequest) {
       ? `Siphon-to-Self (${sourceRepo}@${targetBranch}, read-only): studied ${externalResults.length} external file(s), mutated ${mutatedSelfFiles.length} Dalek Caan file(s), saved ${totalSavedInRun} counter-patch(es)${pushSuffix}.`
       : `Cross-Repo (${sourceRepo}@${targetBranch}, read-only): analyzed ${externalResults.length} external file(s) and saved ${totalSavedInRun} V1 counter-patch(es) to loop-state/counter-patches.json${pushSuffix}.`;
 
+    const opError =
+      selfEnhanceReport.blockedBySafety ||
+      (!selfEnhanceReport.ok
+        ? selfEnhanceReport.results.find((r) => r.error)?.error || 'Self-enhancement batch failed.'
+        : undefined) ||
+      (!pushResult.success ? pushResult.error || 'GitHub sync failed.' : undefined);
+
     return NextResponse.json({
-      success: selfEnhanceReport.ok && (externalResults.length > 0 || totalSavedInRun > 0 || mutatedSelfFiles.length > 0),
+      success:
+        !opError &&
+        selfEnhanceReport.ok &&
+        (externalResults.length > 0 || totalSavedInRun > 0 || mutatedSelfFiles.length > 0),
+      error: opError,
       message: summaryMsg,
       mode: autoDiscovered ? 'auto-discover-and-mutate' : shouldApplySelf ? 'siphon-and-mutate' : 'harvest-only',
       autoDiscovered,

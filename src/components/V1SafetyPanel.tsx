@@ -295,7 +295,7 @@ export default function V1SafetyPanel({
     : 0;
 
   const nvidiaConfigured = Boolean(apiKeys.nvidia?.trim() || snapshot?.nvidia.configured);
-  const nvidiaModel = apiKeys.nvidiaModel?.trim() || snapshot?.nvidia.defaultModel || 'nvidia/nemotron-3.5-bolt-e4b';
+  const nvidiaModel = apiKeys.nvidiaModel?.trim() || snapshot?.nvidia.defaultModel || 'poolside/laguna-xs-2.1';
   const geminiConfigured = Boolean(apiKeys.gemini?.trim() || snapshot?.geminiConfigured || snapshot?.gemini?.configured);
   const geminiModels = snapshot?.gemini?.models?.length
     ? snapshot.gemini.models

@@ -403,9 +403,16 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
 
   const handleAutoStart = useCallback(async () => {
     const effectiveToken = tokenInput.trim() || systemState.apiKeys.github.trim();
-    const hasServerToken = systemState.connectionStatus.github === 'connected';
-    if ((!effectiveToken && !hasServerToken) || !ownerInput.trim() || !repoInput.trim() || !branchInput.trim()) {
-      setSetupError('ALL MATRIX COORDINATES MUST BE FILLED.');
+    const parsedCombo = parseOwnerRepoInput(repoInput) || parseOwnerRepoInput(ownerInput);
+    const resolvedOwner = (parsedCombo ? parsedCombo.owner : ownerInput).trim();
+    const resolvedRepo = (parsedCombo ? parsedCombo.repo : repoInput).trim();
+    const resolvedBranch = branchInput.trim() || 'main';
+
+    const missing: string[] = [];
+    if (!resolvedOwner) missing.push('Organization / Profile (or owner/repo)');
+    if (!resolvedRepo) missing.push('Repository Name');
+    if (missing.length > 0) {
+      setSetupError(`Missing required field(s): ${missing.join(', ')}.`);
       return;
     }
     setSetupTesting(true);
@@ -420,7 +427,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
       });
       const data = await res.json();
       if (data.success) {
-        addLogEntry('CONNECT', `GitHub link established with ${ownerInput.trim()}/${repoInput.trim()}`);
+        addLogEntry('CONNECT', `GitHub link established with ${resolvedOwner}/${resolvedRepo}`);
         addLogEntry('CONNECT', 'Retrieving user portfolio & design context...');
         try {
           const reposRes = await fetch('/api/github/user-repos', {
@@ -446,11 +453,6 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
             body: JSON.stringify({ action: 'save', secrets: { github: effectiveToken } }),
           }).catch(() => {});
         }
-
-        const parsedCombo = parseOwnerRepoInput(repoInput) || parseOwnerRepoInput(ownerInput);
-        const resolvedOwner = (parsedCombo ? parsedCombo.owner : ownerInput).trim();
-        const resolvedRepo = (parsedCombo ? parsedCombo.repo : repoInput).trim();
-        const resolvedBranch = branchInput.trim() || 'main';
 
         setSystemState((prev) => ({
           ...prev,
@@ -479,14 +481,19 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
         });
         const scanData = await scanRes.json();
         if (scanData.files) {
+          const activeBranch =
+            typeof scanData.resolvedBranch === 'string' && scanData.resolvedBranch.trim()
+              ? scanData.resolvedBranch.trim()
+              : resolvedBranch;
           setScannedFiles(scanData.files);
           setSelectedFileIndex(-1);
           setSystemState((prev) => ({
             ...prev,
             evolutionCycle: prev.evolutionCycle + 1,
+            repoConfig: { ...prev.repoConfig, branch: activeBranch },
             setupComplete: true,
           }));
-          addLogEntry('SCAN', `Scanned ${resolvedOwner}/${resolvedRepo} — ${scanData.total} files.`);
+          addLogEntry('SCAN', `Scanned ${resolvedOwner}/${resolvedRepo}@${activeBranch} — ${scanData.total} files.`);
 
           const codeFiles = scanData.files.filter((f: GitHubFile) => {
             const lowerPath = f.path.toLowerCase();
@@ -521,7 +528,6 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
   }, [
     tokenInput,
     systemState.apiKeys.github,
-    systemState.connectionStatus.github,
     ownerInput,
     repoInput,
     branchInput,

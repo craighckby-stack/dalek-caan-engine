@@ -19,7 +19,7 @@ pnpm-lock.yaml
 .storage/
 .env*
 !.env.example
-.env.local
+AGENTS.md
 
 # Logs, Metrics, and Telemetry (High Rigor Exclusion)
 telemetry/
@@ -29,10 +29,7 @@ logs/
 *.log
 logging_output/
 
-# Environment and Configuration (Exclude secrets; keep examples)
-.env.*
-!.env.example
-.env.local
+# Environment examples stay tracked via !.env.example above
 
 # IDE & Editor Artifacts
 .DS_Store
@@ -77,7 +74,6 @@ sca-results/
 # Operating System & Miscellaneous (Media/Binaries)
 Thumbs.db
 desktop.ini
-*.gif
 *.tmp
 *.temp
 

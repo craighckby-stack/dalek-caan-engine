@@ -218,10 +218,13 @@ export function useMutationFlow(params: UseMutationFlowParams) {
         addSystemMessage(
           `REDIRECT TO SELF: Target repo untouched — writing only to craighckby-stack/dalek-caan-engine.`
         );
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 150000);
         try {
           const siphonRes = await fetch('/api/evolution/harvest-self', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
             body: JSON.stringify({
               action: 'record',
               applySelf: true,
@@ -242,8 +245,47 @@ export function useMutationFlow(params: UseMutationFlowParams) {
             }),
           });
           const siphonData = await siphonRes.json().catch(() => ({}));
-          if (siphonRes.ok && siphonData.success) {
+          const safetyBlock: string | undefined = siphonData?.selfEnhanceReport?.blockedBySafety;
+          const pushFailed: string | undefined =
+            siphonData?.githubPushResult && siphonData.githubPushResult.success === false
+              ? siphonData.githubPushResult.error || 'GitHub sync failed'
+              : undefined;
+          const effectiveError = siphonData?.error || safetyBlock || pushFailed;
+
+          if (siphonRes.ok && siphonData.success && !effectiveError) {
             const mutatedCount = siphonData.selfEnhanceReport?.mutationsApplied ?? 0;
+            const rawResults: Array<{
+              filePath?: unknown;
+              implementedIntoSystem?: unknown;
+              skippedReason?: unknown;
+              error?: unknown;
+            }> = Array.isArray(siphonData.selfEnhanceReport?.results)
+              ? siphonData.selfEnhanceReport.results
+              : [];
+            const mutatedFiles: string[] = Array.from(
+              new Set(
+                rawResults.flatMap((r) =>
+                  Array.isArray(r.implementedIntoSystem)
+                    ? r.implementedIntoSystem.filter((f): f is string => typeof f === 'string')
+                    : []
+                )
+              )
+            );
+            const attemptNotes =
+              mutatedCount === 0 && rawResults.length > 0
+                ? `\nAttempted Targets: ${rawResults
+                    .map((r) => {
+                      const fp = typeof r.filePath === 'string' ? r.filePath : 'unknown';
+                      const reason =
+                        typeof r.error === 'string'
+                          ? r.error
+                          : typeof r.skippedReason === 'string'
+                            ? r.skippedReason
+                            : 'no-op';
+                      return `${fp} (${reason})`;
+                    })
+                    .join('; ')}`
+                : '';
             const pushSha = siphonData.githubPushResult?.commitSha?.slice(0, 7) || '';
             const hazards = Array.isArray(siphonData.hazardTags) && siphonData.hazardTags.length > 0
               ? `\nHazard Audit: ${siphonData.hazardTags.join(', ')}`
@@ -263,14 +305,14 @@ export function useMutationFlow(params: UseMutationFlowParams) {
             setDebateEpistemicRuling('');
             setDebateTopic('Insight siphoned into DALEK CAAN. Awaiting next cycle.');
             addCaanMessage(
-              `SIPHON COMPLETE (external repo untouched).\n\nSource: ${effectiveOwner}/${effectiveRepo}:${cleanFilePath}\nDalek Caan Files Mutated: ${mutatedCount}${pushSha ? `\nDalek Caan Commit: ${pushSha}` : ''}${patterns}${hazards}`
+              `SIPHON COMPLETE (external repo untouched).\n\nSource: ${effectiveOwner}/${effectiveRepo}:${cleanFilePath}\nDalek Caan Files Mutated: ${mutatedCount}${mutatedFiles.length > 0 ? ` (${mutatedFiles.join(', ')})` : ''}${attemptNotes}${pushSha ? `\nDalek Caan Commit: ${pushSha}` : ''}${patterns}${hazards}`
             );
             addLogEntry(
               'APPROVE',
-              `Siphoned ${effectiveOwner}/${effectiveRepo}:${cleanFilePath} -> ${mutatedCount} Dalek Caan self-mutation(s)${pushSha ? ` (${pushSha})` : ''}`
+              `Siphoned ${effectiveOwner}/${effectiveRepo}:${cleanFilePath} -> ${mutatedCount} Dalek Caan self-mutation(s)${mutatedFiles.length > 0 ? ` [${mutatedFiles.join(', ')}]` : ''}${pushSha ? ` (${pushSha})` : ''}`
             );
           } else {
-            const errMsg = siphonData?.error || `HTTP ${siphonRes.status} siphon failure`;
+            const errMsg = effectiveError || `HTTP ${siphonRes.status} siphon failure`;
             addCaanMessage(`Siphon-to-self failed: ${errMsg}`);
             addLogEntry('ERROR', `Siphon-to-self failed: ${errMsg}`);
             setPendingMutation(null);
@@ -278,10 +320,16 @@ export function useMutationFlow(params: UseMutationFlowParams) {
             setDebateConsensus('');
           }
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : 'Unknown error';
+          const msg =
+            err instanceof Error && err.name === 'AbortError'
+              ? 'Siphon request timed out after 150s'
+              : err instanceof Error
+                ? err.message
+                : 'Unknown error';
           addCaanMessage(`NETWORK ANOMALY during siphon-to-self: ${msg}`);
           addLogEntry('ERROR', `Siphon-to-self network error: ${msg}`);
         } finally {
+          clearTimeout(timeoutId);
           setIsLoading(false);
         }
         return;

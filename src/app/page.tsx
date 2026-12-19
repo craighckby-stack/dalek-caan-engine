@@ -36,7 +36,7 @@ export default function Home() {
     setupComplete: false,
     currentStep: 0,
     connectionStatus: { github: 'idle' as const, gemini: 'idle' as const, nvidia: 'idle' as const },
-    apiKeys: { github: '', nvidiaModel: 'nvidia/nemotron-3.5-bolt-e4b' },
+    apiKeys: { github: '', nvidiaModel: 'poolside/laguna-xs-2.1' },
     repoConfig: { owner: 'craighckby-stack', repo: 'dalek-caan-engine', branch: 'main' },
     evolutionCycle: 0,
     saturation: {

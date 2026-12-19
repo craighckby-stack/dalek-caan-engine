@@ -311,7 +311,7 @@ export default function ChatSetupSteps({
   if (stepId === 'llm-keys') {
     const nvidiaStatus = systemState.connectionStatus.nvidia || 'idle';
     const nvidiaKey = systemState.apiKeys.nvidia || '';
-    const nvidiaModel = systemState.apiKeys.nvidiaModel || 'nvidia/nemotron-3.5-bolt-e4b';
+    const nvidiaModel = systemState.apiKeys.nvidiaModel || 'poolside/laguna-xs-2.1';
     const geminiStatus = systemState.connectionStatus.gemini || 'idle';
     const isGeoblocked = systemState.geminiGeoblocked === true;
 
@@ -387,7 +387,7 @@ export default function ChatSetupSteps({
           </div>
           <input
             type="text"
-            placeholder="nvidia/nemotron-3.5-bolt-e4b"
+            placeholder="poolside/laguna-xs-2.1"
             className="dalek-input w-full px-3 py-1.5 text-[11px]"
             value={nvidiaModel}
             onChange={(e) => onUpdateKey('nvidiaModel', e.target.value)}

@@ -697,7 +697,7 @@ export async function verifyGeminiConnection(
     effectiveKey,
     'System connectivity verification.',
     'Reply with the single word CONNECTED.',
-    { maxTokens: 16, temperature: 0.1, timeoutMs: 12000, bypassAuthCache: true }
+    { maxTokens: 256, timeoutMs: 15000, bypassAuthCache: true }
   );
 
   if (res.text) {

@@ -32,6 +32,7 @@ interface ScanResponse {
   readonly repoTotal: number;
   readonly excludedCount: number;
   readonly excludedBreakdown: ScanExclusionBreakdown;
+  readonly resolvedBranch?: string;
 }
 
 /** Circuit breaker states. */
@@ -48,14 +49,14 @@ interface CircuitBreakerConfig {
   readonly resetTimeout: number;
 }
 
-/** Circuit breaker tracker. */
+/** Circuit breaker tracker (only trips on upstream 5xx/network/timeout failures, never 4xx). */
 const circuitState: { state: CircuitState; failureCount: number; lastFailure: number } = {
   state: CircuitState.CLOSED,
   failureCount: 0,
   lastFailure: 0,
 };
 
-type ScanError = Error & { code?: string };
+type ScanError = Error & { code?: string; status?: number };
 
 const DEFAULT_BREAKER_CONFIG: CircuitBreakerConfig = {
   failureThreshold: 3,
@@ -63,18 +64,30 @@ const DEFAULT_BREAKER_CONFIG: CircuitBreakerConfig = {
   resetTimeout: 60_000,
 };
 
-/** Executes request with circuit breaker protection. */
-async function guardedFetch<T>(url: string, options: RequestInit): Promise<T> {
+function makeHttpError(message: string, status: number, code = 'GITHUB_HTTP_ERROR'): ScanError {
+  return Object.assign(new Error(message), { code, status });
+}
+
+interface GuardedResponse<T> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  errorText?: string;
+}
+
+/** Executes GitHub request with circuit breaker protection for network/5xx faults. */
+async function guardedFetch<T>(url: string, options: RequestInit): Promise<GuardedResponse<T>> {
   const config = DEFAULT_BREAKER_CONFIG;
   const now = Date.now();
 
-  if (circuitState.state === CircuitState.OPEN && now - circuitState.lastFailure < config.resetTimeout) {
-    throw Object.assign(new Error('Circuit breaker open'), { code: 'CIRCUIT_OPEN' });
-  }
-
-  if (circuitState.state === CircuitState.HALF_OPEN && now - circuitState.lastFailure < config.resetTimeout) {
-    circuitState.state = CircuitState.CLOSED;
-    circuitState.failureCount = 0;
+  if (circuitState.state === CircuitState.OPEN) {
+    if (now - circuitState.lastFailure < config.resetTimeout) {
+      throw Object.assign(new Error('GitHub scan circuit breaker open; retry shortly.'), {
+        code: 'CIRCUIT_OPEN',
+        status: 503,
+      });
+    }
+    circuitState.state = CircuitState.HALF_OPEN;
   }
 
   const controller = new AbortController();
@@ -83,16 +96,38 @@ async function guardedFetch<T>(url: string, options: RequestInit): Promise<T> {
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     clearTimeout(timeoutId);
-    if (!response.ok) {
-      throw Object.assign(new Error(`HTTP ${response.status}`), { code: 'HTTP_ERROR' });
+
+    if (response.status >= 500) {
+      circuitState.failureCount++;
+      circuitState.lastFailure = now;
+      if (circuitState.failureCount >= config.failureThreshold) {
+        circuitState.state = CircuitState.OPEN;
+      }
+      const errText = await response.text().catch(() => response.statusText);
+      throw makeHttpError(
+        `GitHub upstream error (HTTP ${response.status}): ${errText.slice(0, 160)}`,
+        response.status
+      );
     }
-    return (await response.json()) as T;
+
+    circuitState.state = CircuitState.CLOSED;
+    circuitState.failureCount = 0;
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => response.statusText);
+      return { ok: false, status: response.status, errorText: errText };
+    }
+
+    return { ok: true, status: response.status, data: (await response.json()) as T };
   } catch (error) {
     clearTimeout(timeoutId);
-    circuitState.failureCount++;
-    circuitState.lastFailure = now;
-    if (circuitState.failureCount >= config.failureThreshold) {
-      circuitState.state = CircuitState.OPEN;
+    const err = error as ScanError;
+    if (err.code !== 'GITHUB_HTTP_ERROR' && err.code !== 'CIRCUIT_OPEN') {
+      circuitState.failureCount++;
+      circuitState.lastFailure = now;
+      if (circuitState.failureCount >= config.failureThreshold) {
+        circuitState.state = CircuitState.OPEN;
+      }
     }
     throw error;
   }
@@ -132,10 +167,10 @@ function parseRequestBody(body: unknown): ScanRequest | null {
 /** Processes GitHub tree response into clean file list. */
 function processTreeResponse(
   data: { tree: unknown[]; truncated?: boolean },
-  options?: { includeArtifacts?: boolean }
+  options?: { includeArtifacts?: boolean; resolvedBranch?: string }
 ): ScanResponse {
   if (!Array.isArray(data.tree)) {
-    throw Object.assign(new Error('No tree data returned. Check the branch name.'), { code: 'NO_TREE' });
+    throw makeHttpError('No tree data returned. Check the branch name.', 404, 'NO_TREE');
   }
   const treeEntries = data.tree as Array<{ type?: unknown; path?: unknown; size?: number; sha?: string }>;
   const breakdown: ScanExclusionBreakdown = {
@@ -173,23 +208,32 @@ function processTreeResponse(
     repoTotal,
     excludedCount,
     excludedBreakdown: breakdown,
+    ...(options?.resolvedBranch ? { resolvedBranch: options.resolvedBranch } : {}),
   };
 }
 
 /** Handles successful scan response. */
 function handleSuccess(
   data: { tree: unknown[]; truncated?: boolean },
-  options?: { includeArtifacts?: boolean }
+  options?: { includeArtifacts?: boolean; resolvedBranch?: string }
 ): NextResponse {
   const result = processTreeResponse(data, options);
   return NextResponse.json(result);
 }
 
-/** Handles error response. */
+/** Handles error response without triggering spurious uncaught server error overlays on 4xx. */
 function handleError(error: unknown): NextResponse {
   const err = error as ScanError;
-  console.error('Scan repo error:', err);
-  return NextResponse.json({ error: err.message || 'Unknown error' }, { status: err.code === 'CIRCUIT_OPEN' ? 503 : 500 });
+  const status =
+    err.code === 'CIRCUIT_OPEN'
+      ? 503
+      : typeof err.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : 500;
+  if (status >= 500) {
+    console.warn('[GitHub Scan] Upstream/internal error:', err.message);
+  }
+  return NextResponse.json({ error: err.message || 'Unknown scan error' }, { status });
 }
 
 /** Main POST handler for GitHub repository scanning. */
@@ -200,14 +244,80 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!request) {
       return NextResponse.json({ error: 'Invalid or missing parameter(s).' }, { status: 400 });
     }
-    const url = `https://api.github.com/repos/${encodeURIComponent(request.owner)}/${encodeURIComponent(request.repo)}/git/trees/${encodeBranchRef(request.branch)}?recursive=1`;
-    const data = await guardedFetch<{ tree: unknown[]; truncated?: boolean }>(url, {
-      headers: {
-        Authorization: `Bearer ${request.token}`,
-        Accept: 'application/vnd.github.v3+json',
-      },
-    });
-    return handleSuccess(data, { includeArtifacts: request.includeArtifacts });
+
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${request.token}`,
+      Accept: 'application/vnd.github.v3+json',
+      'User-Agent': 'DALEK-CAAN-Evolution-Engine',
+    };
+
+    const ownerEnc = encodeURIComponent(request.owner);
+    const repoEnc = encodeURIComponent(request.repo);
+    const treeUrl = `https://api.github.com/repos/${ownerEnc}/${repoEnc}/git/trees/${encodeBranchRef(request.branch)}?recursive=1`;
+
+    const primaryRes = await guardedFetch<{ tree: unknown[]; truncated?: boolean }>(treeUrl, { headers });
+    if (primaryRes.ok && primaryRes.data) {
+      return handleSuccess(primaryRes.data, {
+        includeArtifacts: request.includeArtifacts,
+        resolvedBranch: request.branch,
+      });
+    }
+
+    if (primaryRes.status === 404) {
+      // Check if repo exists with a different default branch (e.g., master instead of main)
+      const metaUrl = `https://api.github.com/repos/${ownerEnc}/${repoEnc}`;
+      const metaRes = await guardedFetch<{ default_branch?: string }>(metaUrl, { headers });
+      if (!metaRes.ok) {
+        if (metaRes.status === 404) {
+          throw makeHttpError(
+            `Repository "${request.owner}/${request.repo}" was not found on GitHub (or token lacks access).`,
+            404
+          );
+        }
+        throw makeHttpError(
+          `GitHub error accessing "${request.owner}/${request.repo}" (HTTP ${metaRes.status}).`,
+          metaRes.status
+        );
+      }
+
+      const defaultBranch = String(metaRes.data?.default_branch || '').trim();
+      if (defaultBranch && defaultBranch !== request.branch) {
+        const fallbackUrl = `https://api.github.com/repos/${ownerEnc}/${repoEnc}/git/trees/${encodeBranchRef(defaultBranch)}?recursive=1`;
+        const fallbackRes = await guardedFetch<{ tree: unknown[]; truncated?: boolean }>(fallbackUrl, {
+          headers,
+        });
+        if (fallbackRes.ok && fallbackRes.data) {
+          return handleSuccess(fallbackRes.data, {
+            includeArtifacts: request.includeArtifacts,
+            resolvedBranch: defaultBranch,
+          });
+        }
+        if (fallbackRes.status === 409) {
+          return handleSuccess({ tree: [] }, {
+            includeArtifacts: request.includeArtifacts,
+            resolvedBranch: defaultBranch,
+          });
+        }
+      }
+
+      throw makeHttpError(
+        `Branch "${request.branch}" not found in "${request.owner}/${request.repo}"${defaultBranch ? ` (default branch: "${defaultBranch}")` : ''}.`,
+        404
+      );
+    }
+
+    if (primaryRes.status === 409) {
+      // Empty GitHub repository returns 409 from git/trees
+      return handleSuccess({ tree: [] }, {
+        includeArtifacts: request.includeArtifacts,
+        resolvedBranch: request.branch,
+      });
+    }
+
+    throw makeHttpError(
+      `GitHub scan failed for "${request.owner}/${request.repo}@${request.branch}" (HTTP ${primaryRes.status}).`,
+      primaryRes.status
+    );
   } catch (error) {
     return handleError(error);
   }

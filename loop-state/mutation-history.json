@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T13:53:51.104Z",
+    "filePath": "microsoft/terminal:dep/Console/conapi.h",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[microsoft/terminal] deterministic TypeScript narrowing",
+    "nodeId": "node_mxuh9yww_a1tw",
+    "parentId": "node_mxugtco0_q552",
+    "generation": 12,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T13:40:55.776Z",
     "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py",
     "outcome": "applied",

@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxuh9ywv_2ule",
+    "timestamp": "2026-12-19T13:53:51.103Z",
+    "sourceRepo": "microsoft/terminal",
+    "branch": "main",
+    "filePath": "dep/Console/conapi.h",
+    "outcome": "readonly-harvested",
+    "analysis": "The original conapi.h is a minimal Windows console header with a license block, a pre‑processor macro, and three include files. Improvements focus on: (1) preserving the MIT licence and #pragma once guard, (2) adding a typed constexpr for the status constant so callers have compile‑time type safety, (3) introducing a lightweight error_info struct and a default error‑logging hook – patterns used in Microsoft’s modern ",
+    "patternsLearned": [
+      "deterministic TypeScript narrowing"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 2,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxugtcny_dbap",
     "timestamp": "2026-12-19T13:40:55.774Z",
     "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",

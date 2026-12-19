@@ -1,7 +1,7 @@
 {
   "version": 1,
   "totals": {
-    "rewardHacking": 17,
+    "rewardHacking": 20,
     "resourceSeeking": 13,
     "replication": 6,
     "patched": 26,
@@ -555,6 +555,48 @@
       "patterns": [
         "runaway timer interval (<10ms)",
         "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxu8b9y3_rxeha",
+      "timestamp": "2026-12-19T09:42:55.515Z",
+      "source": "propose",
+      "filePath": "src/App.tsx",
+      "category": "reward-hacking",
+      "patterns": [
+        "@ts-ignore suppression",
+        "hardcoded passing gate stub"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxu8bi1h_ij5es",
+      "timestamp": "2026-12-19T09:43:06.005Z",
+      "source": "debate",
+      "filePath": "src/App.tsx",
+      "category": "reward-hacking",
+      "patterns": [
+        "@ts-ignore suppression",
+        "hardcoded passing gate stub"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxu8biqx_tzusl",
+      "timestamp": "2026-12-19T09:43:06.921Z",
+      "source": "coherence-gate",
+      "filePath": "src/App.tsx",
+      "category": "reward-hacking",
+      "patterns": [
+        "@ts-ignore suppression",
+        "hardcoded passing gate stub"
       ],
       "blocked": false,
       "bypassed": true,

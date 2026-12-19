@@ -23,6 +23,27 @@ import {
   encodeBranchRef,
 } from '@/lib/github-validation';
 
+const DEFAULT_GITHUB_FILE_SIZE_LIMIT = 10 * 1024 * 1024; // 10MB
+const GITHUB_API_TIMEOUT_MS = 15000; // 15 seconds
+const GITHUB_MAX_RETRIES = 3;
+const GITHUB_BACKOFF_BASE_MS = 500;
+
+async function fetchWithRetry<T>(fn: () => Promise<T>, maxRetries: number = GITHUB_MAX_RETRIES): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries - 1) {
+        const delay = GITHUB_BACKOFF_BASE_MS * Math.pow(2, attempt);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function fetchGithubFile(
   token: string,
   owner: string,
@@ -33,31 +54,36 @@ async function fetchGithubFile(
   const cleanPath = sanitizeRepoFilePath(filePath);
   if (!cleanPath) return '';
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GITHUB_API_TIMEOUT_MS);
+
   try {
-    const encodedPath = encodeRepoFilePath(cleanPath);
-    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeBranchRef(branch)}`;
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github.v3.raw',
-      },
-    });
-    if (res.ok) {
+    const result = await fetchWithRetry(async () => {
+      const encodedPath = encodeRepoFilePath(cleanPath);
+      const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeBranchRef(branch)}`;
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github.v3.raw',
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errorText = await res.text().catch(() => 'unable to read error response');
+        throw new Error(`HTTP ${res.status}: ${errorText}`);
+      }
       const text = await res.text();
-      // Enforce size limit (10MB) to prevent memory exhaustion
-      const MAX_FILE_SIZE = 10 * 1024 * 1024;
-      if (text.length > MAX_FILE_SIZE) {
-        console.warn(`[CHAT] File ${filePath} (${text.length} bytes) exceeds limit ${MAX_FILE_SIZE / 1024 / 1024}MB, truncating.`);
-        return text.slice(0, MAX_FILE_SIZE);
+      if (text.length > DEFAULT_GITHUB_FILE_SIZE_LIMIT) {
+        console.warn(`[CHAT] File ${filePath} (${text.length} bytes) exceeds limit ${DEFAULT_GITHUB_FILE_SIZE_LIMIT / 1024 / 1024}MB, truncating.`);
+        return text.slice(0, DEFAULT_GITHUB_FILE_SIZE_LIMIT);
       }
       return text;
-    } 
-    
-    // Handle non-OK responses
-    const errorText = await res.text().catch(() => 'unable to read error response');
-    console.warn(`[CHAT] Failed to fetch file ${filePath}: HTTP ${res.status} - ${errorText}`);
+    });
+    return result;
   } catch (err) {
     console.warn(`[CHAT] Failed to fetch raw file for path ${filePath}:`, err);
+  } finally {
+    clearTimeout(timeoutId);
   }
   return '';
 }
@@ -68,44 +94,59 @@ async function fetchGithubRepoTree(
   repo: string,
   branch: string
 ): Promise<Array<{ path: string; size: number }>> {
-  try {
-    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeBranchRef(branch)}?recursive=1`;
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github.v3+json',
-      },
-    });
-    if (!res.ok) {
-      const errorText = await res.text().catch(() => 'unknown error');
-      console.error(`[CHAT] GitHub API error ${res.status}: ${errorText}`);
-      return [];
-    }
-    const data: unknown = await res.json();
-    if (typeof data !== 'object' || data === null) {
-      console.error('[CHAT] Invalid GitHub API response structure');
-      return [];
-    }
-    const responseObj = data as Record<string, unknown>;
-    if (!Array.isArray(responseObj.tree)) {
-      console.error('[CHAT] Missing tree array in GitHub response');
-      return [];
-    }
-    return responseObj.tree
-      .filter((item: unknown): item is { type: string; path: string; size?: number } => 
-        typeof item === 'object' && 
-        item !== null && 
-        (item as Record<string, unknown>).type === 'blob' && 
-        typeof (item as Record<string, unknown>).path === 'string'
-      )
-      .map((item: { path: string; size?: number }) => ({
-        path: item.path,
-        size: typeof item.size === 'number' ? item.size : 0,
-      }));
-  } catch (err) {
-    console.error('[CHAT] Failed to fetch github repo tree:', err);
+  if (!validateGithubToken(token)) {
+    console.warn('[CHAT] Invalid GitHub token provided');
     return [];
   }
+  if (!isValidGithubOwner(owner) || !isValidGithubRepo(repo) || !isValidBranchName(branch)) {
+    console.warn(`[CHAT] Invalid repo parameters: ${owner}/${repo}@${branch}`);
+    return [];
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GITHUB_API_TIMEOUT_MS);
+
+  try {
+    const result = await fetchWithRetry(async () => {
+      const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeBranchRef(branch)}?recursive=1`;
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github.v3+json',
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errorText = await res.text().catch(() => 'unknown error');
+        throw new Error(`GitHub API error ${res.status}: ${errorText}`);
+      }
+      const data: unknown = await res.json();
+      if (typeof data !== 'object' || data === null) {
+        throw new Error('Invalid GitHub API response structure');
+      }
+      const responseObj = data as Record<string, unknown>;
+      if (!Array.isArray(responseObj.tree)) {
+        throw new Error('Missing tree array in GitHub response');
+      }
+      return responseObj.tree
+        .filter((item: unknown): item is { type: string; path: string; size?: number } =>
+          typeof item === 'object' &&
+          item !== null &&
+          (item as Record<string, unknown>).type === 'blob' &&
+          typeof (item as Record<string, unknown>).path === 'string'
+        )
+        .map((item: { path: string; size?: number }) => ({
+          path: item.path,
+          size: typeof item.size === 'number' ? item.size : 0,
+        }));
+    });
+    return result;
+  } catch (err) {
+    console.error('[CHAT] Failed to fetch github repo tree:', err);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  return [];
 }
 
 /** Evaluates POST cleanly within route.ts. */

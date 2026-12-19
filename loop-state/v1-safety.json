@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "safeMode": true,
-  "safeModeReason": "Crash budget exhausted (3x gate): src/app/api/chat/route.ts: TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/73, ( 154/154, [ 15/15) | ",
-  "safeModeTrippedAt": "2026-12-19T07:51:55.564Z",
+  "safeMode": false,
+  "safeModeReason": "Triggered by internal coherence gate violations at high entropy states.",
+  "safeModeTrippedAt": null,
   "consecutiveAuthFailures": 0,
   "crashCounts": {
     "typecheck": 0,
     "lint": 0,
     "runtime": 0,
     "llm": 0,
-    "gate": 3,
+    "gate": 2,
     "auth": 0
   },
   "lastCrashClass": "gate",
-  "lastCrashMessage": "src/app/api/chat/route.ts: TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/73, ( 154/154, [ 15/15) | v1:gate-chain: TypeScript syntax e",
+  "lastCrashMessage": "next-env.d.ts: TypeScript syntax error(s): Line 55: ':' expected. | Line 55: ';' expected. | PASS_TO_PASS regression: v1:gate-chain: TypeScript syntax error(s): Line 55: ':' expected. | Line 55: ';' expected.",
   "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
@@ -67,15 +67,9 @@
     },
     "src/app/api/chat/route.ts": {
       "filePath": "src/app/api/chat/route.ts",
-      "consecutiveNoOps": 1,
-      "lockedUntilMs": 1797667015563,
-      "lastTouchedMs": 1797666715563
-    },
-    "src/app/api/evolution/auto-test/route.ts": {
-      "filePath": "src/app/api/evolution/auto-test/route.ts",
-      "consecutiveNoOps": 1,
-      "lockedUntilMs": 1797667120408,
-      "lastTouchedMs": 1797666820408
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797667995477
     }
   },
   "maxSaturationLockMs": 86400000

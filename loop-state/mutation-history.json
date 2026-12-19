@@ -1,46 +1,32 @@
 [
   {
-    "timestamp": "2026-12-19T07:53:40.410Z",
-    "filePath": "src/app/api/evolution/auto-test/route.ts",
-    "outcome": "patch-failed",
-    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
-    "mutationMode": "surgical-patch",
-    "analysis": "The route.ts file contains several high-impact improvements available from cross-repository insights. Key architectural patterns include: (1) retry/backoff resilience patterns from cockatiel for robust async operations, ",
-    "nodeId": "node_mxu4erzu_8mwl",
-    "parentId": "legacy_node_12",
-    "generation": 1,
-    "accuracyScore": 0.15,
-    "reason": "Surgical patch failed validation: Hunk #3: searchBlock did not match target file verbatim.; Hunk #4: searchBlock did not match target file verbatim."
-  },
-  {
-    "timestamp": "2026-12-19T07:51:55.565Z",
+    "timestamp": "2026-12-19T08:13:15.479Z",
     "filePath": "src/app/api/chat/route.ts",
-    "outcome": "gate-blocked",
+    "outcome": "applied",
     "provider": "NVIDIA (poolside/laguna-xs-2.1)",
     "mutationMode": "surgical-patch",
-    "analysis": "The target file has critical issues: missing 'return res.text()' in fetchGithubFile after ok check, potential io.ReadAll error discard patterns, and needs architectural improvements from cross-repository insights. Key fi",
-    "nodeId": "node_mxu4cj3h_gy6g",
-    "parentId": "node_mxu4b7ad_6s6g",
+    "analysis": "The target file has three main functions requiring surgical improvements. Key issues: (1) fetchGithubFile uses magic number for size limit instead of constants; (2) No retry/backoff resilience for GitHub API calls; (3) N",
+    "nodeId": "node_mxu53yon_w3e4",
+    "parentId": "node_mxu524fn_f9jl",
     "generation": 2,
-    "accuracyScore": 0.0889,
-    "reason": "TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/73, ( 154/154, [ 15/15) | v1:gate-chain: TypeSc",
-    "patchCount": 1,
+    "accuracyScore": 1,
+    "patchCount": 2,
     "evaluationReport": {
       "schemaVersion": "report_v2",
       "evolutionController": "DARLEK_CAAN",
       "targetFile": "src/app/api/chat/route.ts",
       "patchApplied": true,
-      "isResolved": false,
-      "verdict": "FAIL",
-      "safetyScore": 80,
-      "nodeScore": 0.0889,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
       "regressionSummary": {
-        "passToPass": 7,
+        "passToPass": 9,
         "failToPass": 0,
-        "regressions": 2,
+        "regressions": 0,
         "unchangedFail": 0,
         "totalEvaluated": 9,
-        "regressionRate": 0.2222,
+        "regressionRate": 0,
         "items": [
           {
             "name": "integrity:non-empty",
@@ -48,15 +34,15 @@
             "baselineStatus": "pass",
             "proposedStatus": "pass",
             "transition": "PASS_TO_PASS",
-            "detail": "13797 chars present"
+            "detail": "14850 chars present"
           },
           {
             "name": "syntax:balance",
             "category": "SYNTAX",
             "baselineStatus": "pass",
-            "proposedStatus": "fail",
-            "transition": "PASS_TO_FAIL",
-            "detail": "Imbalance detected ({ 71/73, ( 154/154, [ 15/15)"
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
           },
           {
             "name": "security:secrets",
@@ -102,9 +88,9 @@
             "name": "v1:gate-chain",
             "category": "V1_SAFETY",
             "baselineStatus": "pass",
-            "proposedStatus": "fail",
-            "transition": "PASS_TO_FAIL",
-            "detail": "TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected."
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
           },
           {
             "name": "v1:export-preservation",
@@ -116,18 +102,18 @@
           }
         ]
       },
-      "summary": "report_v2 [FAIL] src/app/api/chat/route.ts: PASS_TO_PASS=7, FAIL_TO_PASS=0, REGRESSIONS=2, RESOLVED=NO, NODE_SCORE=0.09",
-      "generatedAt": "2026-12-19T07:51:55.562Z"
+      "summary": "report_v2 [PASS] src/app/api/chat/route.ts: PASS_TO_PASS=9, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-19T08:13:10.653Z"
     }
   },
   {
-    "timestamp": "2026-12-19T07:50:53.605Z",
-    "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py",
+    "timestamp": "2026-12-19T08:11:49.619Z",
+    "filePath": "craighckby-stack/loop-v2:adapters/__init__.py",
     "outcome": "applied",
     "provider": "Cross-Repo Harvest",
     "mutationMode": "surgical-patch",
-    "analysis": "[craighckby-stack/AI-Project-Genesis-Scaffold] caching / memoization / deduplication",
-    "nodeId": "node_mxu4b7ad_6s6g",
+    "analysis": "[craighckby-stack/loop-v2] null/finite/type guard validation, bounded concurrency / rate-limiting / queue",
+    "nodeId": "node_mxu524fn_f9jl",
     "parentId": "legacy_node_14",
     "generation": 1,
     "accuracyScore": 0.85

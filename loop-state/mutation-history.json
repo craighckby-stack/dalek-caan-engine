@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T08:52:02.434Z",
+    "filePath": "craighckby-stack/loop-v2:gates/test_gate.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] AbortController / timeout resource cleanup, null/finite/type guard validation",
+    "nodeId": "node_mxu6hu6a_cg6d",
+    "parentId": "node_mxu6co18_v6io",
+    "generation": 6,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:48:01.197Z",
     "filePath": "craighckby-stack/loop-v2:gates/__init__.py",
     "outcome": "applied",

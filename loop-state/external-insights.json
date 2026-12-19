@@ -1,5 +1,21 @@
 [
   {
+    "id": "xr_mxu6hu69_r7au",
+    "timestamp": "2026-12-19T08:52:02.433Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "gates/test_gate.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The file gates/test_gate.py contains critical bugs and missing functionality in the test execution gate. Key issues identified: (1) The `_run` function implementation is truncated at line 102, missing the `text=True` parameter which causes type errors with stdout/stderr handling; (2) The `baseline` function has unreachable code paths - `FileNotFoundError` case is handled by `_run` returning a GateRun, but the status ",
+    "patternsLearned": [
+      "AbortController / timeout resource cleanup",
+      "null/finite/type guard validation"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 9,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu6co15_bopb",
     "timestamp": "2026-12-19T08:48:01.193Z",
     "sourceRepo": "craighckby-stack/loop-v2",

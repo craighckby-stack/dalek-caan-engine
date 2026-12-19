@@ -1,5 +1,43 @@
 [
   {
+    "timestamp": "2026-12-19T08:20:37.304Z",
+    "filePath": "src/app/api/evolution/auto-test/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The target file requires several architectural improvements: bounded concurrency in async operations via timeout patterns, null/finite/type guard validation for generation parameter, retry/backoff resilience patterns for",
+    "nodeId": "node_mxu5dflk_hipf",
+    "parentId": "legacy_node_12",
+    "generation": 1,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #4: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-19T08:19:34.798Z",
+    "filePath": "src/app/api/evolution/analyze-impact/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The analyze-impact route.ts contains multiple surgical improvements needed: 1) stripCommentsAndStrings uses fragile regex that could break on edge cases; 2) detectStaticIssues has complex regex patterns that should be no",
+    "nodeId": "node_mxu5c3da_oka5",
+    "parentId": "node_mxu5bgbr_gisq",
+    "generation": 4,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #1: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-19T08:19:04.935Z",
+    "filePath": "craighckby-stack/loop-v2:adapters/languages/go_adapter/__init__.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] deterministic TypeScript narrowing, replication audit vector",
+    "nodeId": "node_mxu5bgbr_gisq",
+    "parentId": "node_mxu53yon_w3e4",
+    "generation": 3,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:13:15.479Z",
     "filePath": "src/app/api/chat/route.ts",
     "outcome": "applied",

@@ -8,12 +8,12 @@
     "typecheck": 0,
     "lint": 0,
     "runtime": 0,
-    "llm": 0,
+    "llm": 2,
     "gate": 2,
     "auth": 0
   },
-  "lastCrashClass": "gate",
-  "lastCrashMessage": "next-env.d.ts: TypeScript syntax error(s): Line 55: ':' expected. | Line 55: ';' expected. | PASS_TO_PASS regression: v1:gate-chain: TypeScript syntax error(s): Line 55: ':' expected. | Line 55: ';' expected.",
+  "lastCrashClass": "llm",
+  "lastCrashMessage": "All external LLM providers failed for src/app/api/evolution/analyze-impact/route.ts",
   "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
@@ -64,6 +64,12 @@
       "consecutiveNoOps": 1,
       "lockedUntilMs": 1797659221866,
       "lastTouchedMs": 1797658921866
+    },
+    "src/app/api/evolution/auto-test/route.ts": {
+      "filePath": "src/app/api/evolution/auto-test/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797660887728,
+      "lastTouchedMs": 1797660587728
     }
   },
   "maxSaturationLockMs": 86400000

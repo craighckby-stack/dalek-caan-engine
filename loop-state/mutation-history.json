@@ -1,5 +1,30 @@
 [
   {
+    "timestamp": "2026-12-19T06:09:47.729Z",
+    "filePath": "src/app/api/evolution/auto-test/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The target functions lack defensive error handling, input validation, and caching opportunities. stripCommentsAndStrings processes potentially malformed input without try-catch. runTypeScriptSyntaxCheck and validation fu",
+    "nodeId": "node_mxu0p6tt_f53d",
+    "parentId": "node_mxu0k6jc_a9of",
+    "generation": 2,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #1: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-19T06:05:54.072Z",
+    "filePath": "craighckby-stack/Huxley-Singularity-Loop-:lib/diagnostic-engine.ts",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/Huxley-Singularity-Loop-] null/finite/type guard validation, caching / memoization / deduplication, bounded concurrency / rate-limiting / queue",
+    "nodeId": "node_mxu0k6jc_a9of",
+    "parentId": "legacy_node_14",
+    "generation": 1,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T05:42:01.867Z",
     "filePath": "next-env.d.ts",
     "outcome": "gate-blocked",

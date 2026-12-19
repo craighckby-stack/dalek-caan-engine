@@ -21,8 +21,8 @@ interface UseQuickActionsParams { // Enforces clean, composite state input mirro
   setSystemState: Dispatch<SetStateAction<SystemState>>;
   isLoading: boolean;
   setIsLoading: (val: boolean) => void;
-  scannedFiles: GitHubFile[];
-  setScannedFiles: Dispatch<SetStateAction<GitHubFile[]>>;
+  scaanedFiles: GitHubFile[];
+  setScaanedFiles: Dispatch<SetStateAction<GitHubFile[]>>;
   selectedFileIndex: number;
   setSelectedFileIndex: (idx: number) => void;
   pendingMutation: PendingMutation | null;
@@ -171,8 +171,8 @@ export function useQuickActions(params: UseQuickActionsParams) {
     setSystemState,
     isLoading,
     setIsLoading,
-    scannedFiles,
-    setScannedFiles,
+    scaanedFiles,
+    setScaanedFiles,
     selectedFileIndex,
     setSelectedFileIndex,
     pendingMutation,
@@ -243,7 +243,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
             return;
           }
           setIsLoading(true);
-          addCaanMessage(`Scanning ${repoConfig.owner}/${repoConfig.repo} on branch ${repoConfig.branch}...`);
+          addCaanMessage(`Scaaning ${repoConfig.owner}/${repoConfig.repo} on branch ${repoConfig.branch}...`);
 
           try {
             const res = await fetch('/api/github/scan', {
@@ -263,21 +263,21 @@ export function useQuickActions(params: UseQuickActionsParams) {
                 typeof data.resolvedBranch === 'string' && data.resolvedBranch.trim()
                   ? data.resolvedBranch.trim()
                   : repoConfig.branch;
-              setScannedFiles(data.files);
+              setScaanedFiles(data.files);
               setSelectedFileIndex(-1);
               const truncatedNote = data.truncated ? '\n\n[WARNING] Repository tree exceeded GitHub API entry limit and is truncated.' : '';
               const excludedNote =
                 typeof data.excludedCount === 'number' && data.excludedCount > 0
                   ? `\nFiltered out ${data.excludedCount} non-source entries (logs/artifacts: ${data.excludedBreakdown?.artifactsAndLogs ?? 0}, build/deps: ${data.excludedBreakdown?.dependenciesAndBuild ?? 0}, legal/locks: ${data.excludedBreakdown?.legalAndMeta ?? 0}).`
                   : '';
-              const summary = `Repository scanned (${activeBranch}). ${data.total} executable/config files found.${excludedNote}\n\n${data.files.slice(0, 15).map((f: GitHubFile, i: number) => `  ${i + 1}. ${f.path} (${(f.size / 1024).toFixed(1)}KB)`).join('\n')}${data.total > 15 ? `\n  ... and ${data.total - 15} more` : ''}${truncatedNote}\n\nType a number to select a file, then PROPOSE MUTATION.`;
+              const summary = `Repository scaaned (${activeBranch}). ${data.total} executable/config files found.${excludedNote}\n\n${data.files.slice(0, 15).map((f: GitHubFile, i: number) => `  ${i + 1}. ${f.path} (${(f.size / 1024).toFixed(1)}KB)`).join('\n')}${data.total > 15 ? `\n  ... and ${data.total - 15} more` : ''}${truncatedNote}\n\nType a number to select a file, then PROPOSE MUTATION.`;
               setMessages((prev) => [...prev, createMessage('caan', summary)]);
               setSystemState((prev) => ({
                 ...prev,
                 evolutionCycle: prev.evolutionCycle + 1,
                 repoConfig: { ...prev.repoConfig, branch: activeBranch },
               }));
-              addLogEntry('SCAN', `Scanned ${repoConfig.owner}/${repoConfig.repo}@${activeBranch} — ${data.total} files${data.excludedCount ? ` (${data.excludedCount} excluded)` : ''}${data.truncated ? ' (TRUNCATED)' : ''}.`);
+              addLogEntry('SCAN', `Scaaned ${repoConfig.owner}/${repoConfig.repo}@${activeBranch} — ${data.total} files${data.excludedCount ? ` (${data.excludedCount} excluded)` : ''}${data.truncated ? ' (TRUNCATED)' : ''}.`);
             } else {
               addCaanMessage(`Scan failed: ${data.error || 'Unknown error'}`);
               addLogEntry('ERROR', 'Repository scan failed.');
@@ -292,22 +292,22 @@ export function useQuickActions(params: UseQuickActionsParams) {
         }
 
         case 'analyze': {
-          if (scannedFiles.length === 0) {
+          if (scaanedFiles.length === 0) {
             addCaanMessage('Scan a repository first.');
             return;
           }
-          if (selectedFileIndex >= 0 && selectedFileIndex < scannedFiles.length) {
-            const file = scannedFiles[selectedFileIndex];
+          if (selectedFileIndex >= 0 && selectedFileIndex < scaanedFiles.length) {
+            const file = scaanedFiles[selectedFileIndex];
             addCaanMessage(`Selected file: ${file.path} (${(file.size / 1024).toFixed(1)}KB).\n\nUse PROPOSE MUTATION to evolve this file.`);
           } else {
-            const fileList = scannedFiles.slice(0, 30).map((f, i) => `${i + 1}. ${f.path}`).join('\n');
-            addCaanMessage(`Available files:\n${fileList}\n\nTell me which file to target. Type a number (1-${scannedFiles.length}) or a file path.`);
+            const fileList = scaanedFiles.slice(0, 30).map((f, i) => `${i + 1}. ${f.path}`).join('\n');
+            addCaanMessage(`Available files:\n${fileList}\n\nTell me which file to target. Type a number (1-${scaanedFiles.length}) or a file path.`);
           }
           break;
         }
 
         case 'propose': {
-          if (scannedFiles.length === 0) {
+          if (scaanedFiles.length === 0) {
             addCaanMessage('I need to scan the repository first. Run SCAN REPOSITORY, then select a file.');
             return;
           }
@@ -320,10 +320,10 @@ export function useQuickActions(params: UseQuickActionsParams) {
             setPendingMutation(null);
           }
           let sourceFile: GitHubFile | undefined;
-          if (targetIndex >= 0 && targetIndex < scannedFiles.length) {
-            sourceFile = scannedFiles[targetIndex];
+          if (targetIndex >= 0 && targetIndex < scaanedFiles.length) {
+            sourceFile = scaanedFiles[targetIndex];
           } else {
-            sourceFile = scannedFiles.find(
+            sourceFile = scaanedFiles.find(
               (f) =>
                 f.path.endsWith('.ts') || f.path.endsWith('.tsx') || f.path.endsWith('.js') || f.path.endsWith('.jsx') ||
                 f.path.endsWith('.py') || f.path.endsWith('.md') || f.path.endsWith('.json') || f.path.endsWith('.css') ||
@@ -341,7 +341,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
           if (sourceFile && hasGithubAuth) {
             setIsLoading(true);
             addCaanMessage(`Analyzing ${sourceFile.path} for potential mutation...`);
-            addSystemMessage('COHERENCE GATE: Scanning mutation parameters...');
+            addSystemMessage('COHERENCE GATE: Scaaning mutation parameters...');
 
             try {
               const readAttempt = await fetchWithRetry(
@@ -405,7 +405,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                 }
 
                 if (proposeData.skip) {
-                  addCaanMessage(`SKIPPED ${sourceFile.path}: ${proposeData.error || proposeData.analysis || 'File cannot be evolved in a single pass.'}`);
+                  addCaanMessage(`SKIPPED ${sourceFile.path}: ${proposeData.error || proposeData.analysis || 'File caanot be evolved in a single pass.'}`);
                   addLogEntry('SYSTEM', `Skipped ${sourceFile.path}: ${proposeData.error || 'Non-evolvable'}`);
                 } else if (proposeData.success) {
                   const riskScore = Math.min(10, Math.max(1, proposeData.riskScore || 5));
@@ -554,7 +554,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
         }
 
         case 'propose-all': {
-          if (scannedFiles.length === 0) {
+          if (scaanedFiles.length === 0) {
             addCaanMessage('I need to scan the repository first. Run SCAN REPOSITORY.');
             return;
           }
@@ -563,7 +563,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
             return;
           }
 
-          const codeFiles = scannedFiles.filter((f) => !BINARY_EXTENSIONS.some((ext) => f.path.toLowerCase().endsWith(ext)));
+          const codeFiles = scaanedFiles.filter((f) => !BINARY_EXTENSIONS.some((ext) => f.path.toLowerCase().endsWith(ext)));
           if (codeFiles.length === 0) {
             addCaanMessage('No code files found in the repository. Batch processing requires source code files.');
             return;
@@ -1283,7 +1283,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
 
               setMessages([]);
               setLogEntries([]);
-              setScannedFiles([]);
+              setScaanedFiles([]);
               setSelectedFileIndex(-1);
               setPendingMutation(null);
               setDebateVotes([]);
@@ -1315,7 +1315,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                   setMessages((prev) => [...prev, createMessage(msg.role, msg.content)]);
                 }, i * 300);
               });
-              setLogEntries([createLogEntry('SYSTEM', 'DARLEK CANN v3.1 rebooted. Coherence Gate ARMED.')]);
+              setLogEntries([createLogEntry('SYSTEM', 'DALEK CAAN v3.1 rebooted. Coherence Gate ARMED.')]);
               setTimeout(() => setRebootStatus('idle'), 3000);
             } else {
               setRebootStatus('error');
@@ -1341,8 +1341,8 @@ export function useQuickActions(params: UseQuickActionsParams) {
       setSystemState,
       isLoading,
       setIsLoading,
-      scannedFiles,
-      setScannedFiles,
+      scaanedFiles,
+      setScaanedFiles,
       selectedFileIndex,
       setSelectedFileIndex,
       pendingMutation,

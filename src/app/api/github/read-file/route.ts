@@ -141,7 +141,7 @@ async function processFileContent(
 
     if (lowerPath.endsWith('.zip')) {
       return NextResponse.json({
-        content: `[ZIP FILE - CANNOT EXTRACT TEXT DIRECTLY]`,
+        content: `[ZIP FILE - CAANOT EXTRACT TEXT DIRECTLY]`,
         sha: data.sha,
         name: data.name,
         size: data.size,

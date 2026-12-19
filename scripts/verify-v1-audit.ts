@@ -32,7 +32,7 @@ import {
 import {
   classifyScanExclusion,
   shouldExcludeScanPath,
-  sortScannedFilesByPriority,
+  sortScaanedFilesByPriority,
 } from '../src/lib/v1/scan-filter';
 import { buildEvaluationReportV2 } from '../src/lib/v1/evaluation-report';
 import { validateCommitPayload } from '../src/lib/v1/commit-guard';
@@ -782,7 +782,7 @@ async function runTests() {
       assert.equal(shouldExcludeScanPath('coding_agent_polyglot.py'), false);
       assert.equal(shouldExcludeScanPath('.env.example'), false);
 
-      const prioritized = sortScannedFilesByPriority([
+      const prioritized = sortScaanedFilesByPriority([
         { path: 'README.md', size: 100, type: 'blob' },
         { path: 'tsconfig.json', size: 100, type: 'blob' },
         { path: 'DGM_outer.py', size: 200, type: 'blob' },
@@ -819,7 +819,7 @@ async function runTests() {
         policy: 'remote',
       });
       assert.equal(goodReport.schemaVersion, 'report_v2');
-      assert.equal(goodReport.evolutionController, 'DARLEK_CAAN');
+      assert.equal(goodReport.evolutionController, 'DALEK_CAAN');
       assert.equal(goodReport.patchApplied, true);
       assert.equal(goodReport.isResolved, true);
       assert.equal(goodReport.verdict, 'PASS');

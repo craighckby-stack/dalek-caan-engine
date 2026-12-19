@@ -171,6 +171,6 @@ Keep responses to 100-200 words. Be direct and honest.`,
 ] as const;
 
 export const INTRO_MESSAGES = [
-  { role: 'system' as const, content: 'DARLEK CAAN v3.0' },
+  { role: 'system' as const, content: 'DALEK CAAN v3.0' },
   { role: 'caan' as const, content: 'Dalek Brain engine online. GitHub token required, OPERATOR.' },
 ];

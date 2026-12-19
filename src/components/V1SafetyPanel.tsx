@@ -161,7 +161,7 @@ export default function V1SafetyPanel({
             : first?.skippedReason || 'Completed';
           const msg = first
             ? `${first.filePath} via ${first.provider} — ${gateSummary}`
-            : `Scanned ${rep.cyclesAttempted} cycle(s).`;
+            : `Scaaned ${rep.cyclesAttempted} cycle(s).`;
           setLastReportMsg(msg);
           onLog?.(first?.gateResult?.passed ? 'APPROVE' : 'SYSTEM', `V1 Dry Cycle: ${msg}`);
         }

@@ -79,7 +79,7 @@ interface NvidiaSharedState {
   modelCooldowns: Map<string, NvidiaCooldownEntry>;
 }
 
-const NVIDIA_SHARED_SLOT = '__darlekNvidiaDirectShared';
+const NVIDIA_SHARED_SLOT = '__dalekNvidiaDirectShared';
 
 function getShared(): NvidiaSharedState {
   const g = globalThis as unknown as { [NVIDIA_SHARED_SLOT]?: NvidiaSharedState };
@@ -130,7 +130,7 @@ function classifyResponseError(status: number, bodyText = ''): NvidiaErrorClass 
   if (
     status === 404 ||
     status === 410 ||
-    /degraded function|cannot be invoked|end of life|no longer available|model .* not found|is deprecated|does not exist/i.test(
+    /degraded function|caanot be invoked|end of life|no longer available|model .* not found|is deprecated|does not exist/i.test(
       bodyText
     )
   ) {

@@ -150,7 +150,7 @@ export default function ChatPanel({
                     color: COLORS.dalekRed,
                   }}
                 >
-                  DARLEK CANN
+                  DALEK CAAN
                 </span>
               </div>
               <div className="flex items-center gap-1.5 py-1">

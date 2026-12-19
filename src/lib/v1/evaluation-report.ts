@@ -363,7 +363,7 @@ export function buildEvaluationReportV2(input: {
 
   return {
     schemaVersion: 'report_v2',
-    evolutionController: 'DARLEK_CAAN',
+    evolutionController: 'DALEK_CAAN',
     targetFile: input.filePath,
     ...(input.nodeId ? { nodeId: input.nodeId } : {}),
     ...(input.parentId ? { parentId: input.parentId } : {}),

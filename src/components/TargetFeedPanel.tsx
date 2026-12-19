@@ -16,7 +16,7 @@ interface TargetFeedPanelProps {
   batchQueue: GitHubFile[];
   batchProgress: number;
   mutationsApplied: number;
-  scannedFiles: GitHubFile[];
+  scaanedFiles: GitHubFile[];
   selectedFileIndex: number;
   setSelectedFileIndex: (idx: number) => void;
   autoDebate: boolean;
@@ -26,7 +26,7 @@ interface TargetFeedPanelProps {
   addLogEntry: (type: EvolutionLogEntry['type'], description: string) => void;
 }
 
-export default function TargetFeedPanel({ activeTab, pendingMutation, setPendingMutation, debateVotes, isLoading, onMutationDecision, batchMode, batchQueue, batchProgress, mutationsApplied, scannedFiles, selectedFileIndex, setSelectedFileIndex, autoDebate, onProposeIndex, onApplyCounterPatch, addCaanMessage, addLogEntry }: TargetFeedPanelProps) {
+export default function TargetFeedPanel({ activeTab, pendingMutation, setPendingMutation, debateVotes, isLoading, onMutationDecision, batchMode, batchQueue, batchProgress, mutationsApplied, scaanedFiles, selectedFileIndex, setSelectedFileIndex, autoDebate, onProposeIndex, onApplyCounterPatch, addCaanMessage, addLogEntry }: TargetFeedPanelProps) {
 
   return (
     <div
@@ -105,10 +105,10 @@ export default function TargetFeedPanel({ activeTab, pendingMutation, setPending
             </div>
           )}
 
-          {scannedFiles.length > 0 ? (
+          {scaanedFiles.length > 0 ? (
             <div className="flex-1 flex flex-col min-h-0 bg-[#040000] border border-red-900/10 rounded-lg p-3">
               <div className="flex items-center justify-between text-[9px] font-sans tracking-widest text-[#666] font-bold mb-3 uppercase">
-                <span>Repository File Hierarchy ({scannedFiles.length} files)</span>
+                <span>Repository File Hierarchy ({scaanedFiles.length} files)</span>
                 <span className="text-amber-500 bg-amber-500/5 px-2 py-0.5 border border-amber-900/25 rounded font-sans">
                   DIRECT INJECT PIPELINE READY
                 </span>
@@ -116,7 +116,7 @@ export default function TargetFeedPanel({ activeTab, pendingMutation, setPending
 
               <div className="flex-1 overflow-y-auto dalek-scrollbar space-y-1.5 pr-1">
                 <AnimatePresence initial={false}>
-                  {scannedFiles.map((f, i) => {
+                  {scaanedFiles.map((f, i) => {
                     const isSelected = selectedFileIndex === i;
                     const isEvolving = batchMode && i === batchProgress;
                     const isCompleted = i < batchProgress;

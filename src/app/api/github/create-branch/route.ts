@@ -16,7 +16,7 @@ type GithubCreateBranchBody = {
   newBranch: string;
 };
 
-/** Evaluates POST within DARLEK gate chain constraints. */
+/** Evaluates POST within DALEK gate chain constraints. */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);

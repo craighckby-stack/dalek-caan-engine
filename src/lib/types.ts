@@ -190,7 +190,7 @@ export interface DgmRegressionSummary {
 
 export interface DgmEvaluationReport {
   schemaVersion: 'report_v2';
-  evolutionController: 'DARLEK_CAAN';
+  evolutionController: 'DALEK_CAAN';
   targetFile: string;
   nodeId?: string;
   parentId?: string;

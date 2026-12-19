@@ -70,7 +70,7 @@ export function runGateIntegrityProbe(haltOnFailure: boolean = true, projectRoot
     detail: p3 ? 'reject-new/allow-old' : 'DRIFT: escape token probe failed',
   });
 
-  // P4: Secret scanner catches freshly introduced GitHub PAT literal
+  // P4: Secret scaaner catches freshly introduced GitHub PAT literal
   const fakePat = 'ghp_' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
   const secRes = scanDiffForSecrets(
     'export const cfg = {};',
@@ -80,7 +80,7 @@ export function runGateIntegrityProbe(haltOnFailure: boolean = true, projectRoot
   const p4 = Boolean(!secRes.passed);
   checks.push({
     id: 'P4',
-    name: 'Secret scanner blocks PAT credential leakage',
+    name: 'Secret scaaner blocks PAT credential leakage',
     passed: p4,
     detail: p4 ? 'blocked' : 'DRIFT: missed secret literal',
   });

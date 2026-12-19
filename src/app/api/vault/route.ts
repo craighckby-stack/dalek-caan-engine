@@ -2,7 +2,7 @@
  * src/app/api/vault/route.ts
  * @file Core API endpoint for secure token vault management (CRUD operations for secrets).
  * @description Provides GET for vault status and POST for securing (save) or clearing secrets.
- * @author DARLEK CANN (Supreme Code Evolution Controller)
+ * @author DALEK CAAN (Supreme Code Evolution Controller)
  * @module VaultAPI
  * @siphon Context: Bounded control flow from craighckby-stack/V1, robust input validation from Microsoft/TypeScript standards.
  */

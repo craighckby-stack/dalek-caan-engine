@@ -1,5 +1,5 @@
 /**
- * DARLEK CANN: Supreme Code Evolution Controller
+ * DALEK CAAN: Supreme Code Evolution Controller
  * @file src/lib/v1/prompt-scrub.ts
  * @description Core utility for neutralizing prompt injection markers and enforcing context length invariants.
  */

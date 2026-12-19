@@ -33,7 +33,7 @@ export function collectTscDiagnostics(projectRoot: string): TscSnapshot {
   const hasJs = fs.existsSync(tscJs);
 
   if (!hasBin && !hasJs) {
-    const reason = 'TypeScript compiler (tsc) unavailable in node_modules; verification cannot run (fail-closed).';
+    const reason = 'TypeScript compiler (tsc) unavailable in node_modules; verification caanot run (fail-closed).';
     return {
       available: false,
       ok: false,

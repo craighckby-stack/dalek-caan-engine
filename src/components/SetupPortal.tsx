@@ -18,7 +18,7 @@ export interface UserRepoSummary {
 interface SetupPortalProps {
   // State & Metadata
   systemState: SystemState;
-  scannedFiles: GitHubFile[];
+  scaanedFiles: GitHubFile[];
   allUserRepositories: UserRepoSummary[];
   setupError: string | null;
   // Inputs
@@ -50,7 +50,7 @@ interface SetupPortalProps {
 export default function SetupPortal({
   systemState,
   setSystemState,
-  scannedFiles,
+  scaanedFiles,
   tokenInput,
   setTokenInput,
   ownerInput,
@@ -75,7 +75,7 @@ export default function SetupPortal({
   const canDismiss = Boolean(
     systemState.apiKeys.github ||
       systemState.connectionStatus.github === 'connected' ||
-      scannedFiles.length > 0
+      scaanedFiles.length > 0
   );
 
   return (
@@ -110,7 +110,7 @@ export default function SetupPortal({
           <div className="flex items-center justify-center gap-2.5 mb-2">
             <Shield size={22} className="text-[#DC2626] animate-pulse" />
             <h2 className="text-2xl font-black tracking-[0.25em] text-[#DC2626] title-glow font-sans">
-              DARLEK CANN
+              DALEK CAAN
             </h2>
           </div>
           <div className="text-[10px] tracking-[0.18em] text-amber-500 font-sans font-bold uppercase mb-4">

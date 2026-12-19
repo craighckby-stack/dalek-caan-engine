@@ -219,7 +219,7 @@ export function useMutationFlow(params: UseMutationFlowParams) {
           `REDIRECT TO SELF: Target repo untouched — writing only to craighckby-stack/dalek-caan-engine.`
         );
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 150000);
+        const timeoutId = setTimeout(() => controller.abort(), 240000);
         try {
           const siphonRes = await fetch('/api/evolution/harvest-self', {
             method: 'POST',
@@ -322,7 +322,7 @@ export function useMutationFlow(params: UseMutationFlowParams) {
         } catch (err: unknown) {
           const msg =
             err instanceof Error && err.name === 'AbortError'
-              ? 'Siphon request timed out after 150s'
+              ? 'Siphon request timed out after 240s'
               : err instanceof Error
                 ? err.message
                 : 'Unknown error';

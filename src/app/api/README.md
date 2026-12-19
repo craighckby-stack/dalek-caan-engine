@@ -1,4 +1,4 @@
-# ⚙️ Autonomous Code Evolution API Blueprint (`src/app/api/`) - DARLEK CANN Control Plane
+# ⚙️ Autonomous Code Evolution API Blueprint (`src/app/api/`) - DALEK CAAN Control Plane
 
 This API module constitutes the central contract and execution governor for the autonomous, self-mutating code evolution system. It rigidly enforces high-integrity engineering patterns derived from global best practices (Microsoft, Google) and specialized user projects (`craighckby-stack/loop-v2`, `craighckby-stack/EMG`, `craighckby-stack/Distributed-Cron-Go`).
 

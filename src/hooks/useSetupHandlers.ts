@@ -22,8 +22,8 @@ interface UseSetupHandlersParams {
   setAllUserRepositories: Dispatch<SetStateAction<UserRepoSummary[]>>;
   setBranches: Dispatch<SetStateAction<BranchInfo[]>>;
   setBranchesLoading: (val: boolean) => void;
-  scannedFiles: GitHubFile[];
-  setScannedFiles: Dispatch<SetStateAction<GitHubFile[]>>;
+  scaanedFiles: GitHubFile[];
+  setScaanedFiles: Dispatch<SetStateAction<GitHubFile[]>>;
   setSelectedFileIndex: (idx: number) => void;
   setBatchQueue: Dispatch<SetStateAction<GitHubFile[]>>;
   setBatchProgress: Dispatch<SetStateAction<number>>;
@@ -63,8 +63,8 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     setAllUserRepositories,
     setBranches,
     setBranchesLoading,
-    scannedFiles,
-    setScannedFiles,
+    scaanedFiles,
+    setScaanedFiles,
     setSelectedFileIndex,
     setBatchQueue,
     setBatchProgress,
@@ -183,7 +183,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
         body: JSON.stringify({
           token,
           repoName,
-          description: 'DARLEK CANN v3.1 — Code Evolution Engine',
+          description: 'DALEK CAAN v3.1 — Code Evolution Engine',
         }),
       });
       const data = await res.json();
@@ -224,14 +224,14 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
         });
         const scanData = await scanRes.json();
         if (scanData.files) {
-          setScannedFiles(scanData.files);
+          setScaanedFiles(scanData.files);
           setSelectedFileIndex(-1);
           setSystemState((prev) => ({
             ...prev,
             evolutionCycle: prev.evolutionCycle + 1,
             setupComplete: true,
           }));
-          addLogEntry('SCAN', `Scanned ${owner}/${repoName} successfully — ${scanData.total} files.`);
+          addLogEntry('SCAN', `Scaaned ${owner}/${repoName} successfully — ${scanData.total} files.`);
 
           const codeFiles = scanData.files.filter((f: GitHubFile) => {
             const lowerPath = f.path.toLowerCase();
@@ -278,7 +278,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     setAutoApprove,
     setAutoDebate,
     setIsLoading,
-    setScannedFiles,
+    setScaanedFiles,
     setSelectedFileIndex,
     setBatchQueue,
     setBatchProgress,
@@ -293,7 +293,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     setAutoApprove(true);
     setAutoDebate(true);
     setCycleAmount(5);
-    if (scannedFiles.length === 0) {
+    if (scaanedFiles.length === 0) {
       addCaanMessage(
         '🚀 LAZY ASS CYCLE ACTIVATED: Repository scan initiated. Once complete, full automatic 5-cycle evolution siphoning from your entire portfolio and pruning dead-weight/redundancies will start!'
       );
@@ -313,7 +313,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     setAutoApprove,
     setAutoDebate,
     setCycleAmount,
-    scannedFiles.length,
+    scaanedFiles.length,
     allUserRepositories,
     setLazyAssPendingStart,
     quickActionRef,
@@ -467,7 +467,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
         setAutoApprove(true);
         setAutoDebate(true);
         setIsLoading(true);
-        addCaanMessage('Initiating total repo evolutionary upgrade. Scanning target code modules...');
+        addCaanMessage('Initiating total repo evolutionary upgrade. Scaaning target code modules...');
 
         const scanRes = await fetch('/api/github/scan', {
           method: 'POST',
@@ -485,7 +485,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
             typeof scanData.resolvedBranch === 'string' && scanData.resolvedBranch.trim()
               ? scanData.resolvedBranch.trim()
               : resolvedBranch;
-          setScannedFiles(scanData.files);
+          setScaanedFiles(scanData.files);
           setSelectedFileIndex(-1);
           setSystemState((prev) => ({
             ...prev,
@@ -493,7 +493,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
             repoConfig: { ...prev.repoConfig, branch: activeBranch },
             setupComplete: true,
           }));
-          addLogEntry('SCAN', `Scanned ${resolvedOwner}/${resolvedRepo}@${activeBranch} — ${scanData.total} files.`);
+          addLogEntry('SCAN', `Scaaned ${resolvedOwner}/${resolvedRepo}@${activeBranch} — ${scanData.total} files.`);
 
           const codeFiles = scanData.files.filter((f: GitHubFile) => {
             const lowerPath = f.path.toLowerCase();
@@ -540,7 +540,7 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     setAutoApprove,
     setAutoDebate,
     setIsLoading,
-    setScannedFiles,
+    setScaanedFiles,
     setSelectedFileIndex,
     setBatchQueue,
     setBatchProgress,

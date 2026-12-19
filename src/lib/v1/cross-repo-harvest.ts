@@ -36,7 +36,7 @@ export interface ExternalRepoInsight {
 const MAX_EXTERNAL_INSIGHTS = 40;
 
 function resolveInsightsPath(projectRoot = process.cwd()): string {
-  const override = process.env.DARLEK_EXTERNAL_INSIGHTS_PATH?.trim();
+  const override = process.env.DALEK_EXTERNAL_INSIGHTS_PATH?.trim();
   if (override) return path.resolve(override);
   return path.join(projectRoot, 'loop-state', 'external-insights.json');
 }

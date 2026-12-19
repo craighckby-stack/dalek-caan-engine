@@ -200,7 +200,7 @@ export function getSourcePriorityTier(filePath: string): number {
   return 2;
 }
 
-export function sortScannedFilesByPriority(files: GitHubFile[]): GitHubFile[] {
+export function sortScaanedFilesByPriority(files: GitHubFile[]): GitHubFile[] {
   return [...files].sort((a, b) => {
     const tierDiff = getSourcePriorityTier(a.path) - getSourcePriorityTier(b.path);
     if (tierDiff !== 0) return tierDiff;

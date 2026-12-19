@@ -42,7 +42,7 @@ export const MAX_SATURATION_LOCK_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const DEFAULT_DEAD_MAN_MS = 72 * 60 * 60 * 1000; // 72 hours
 
 function resolveStateFilePath(projectRoot = process.cwd()): string {
-  const envOverride = process.env.DARLEK_SAFETY_STATE_PATH?.trim();
+  const envOverride = process.env.DALEK_SAFETY_STATE_PATH?.trim();
   if (envOverride) {
     return path.resolve(envOverride);
   }
@@ -52,9 +52,9 @@ function resolveStateFilePath(projectRoot = process.cwd()): string {
 function resolveLegacyStateFilePath(projectRoot = process.cwd()): string {
   const gitInfoDir = path.join(projectRoot, '.git', 'info');
   if (fs.existsSync(path.join(projectRoot, '.git'))) {
-    return path.join(gitInfoDir, 'darlek-v1-safety.json');
+    return path.join(gitInfoDir, 'dalek-v1-safety.json');
   }
-  return path.join(os.tmpdir(), 'darlek-v1-safety.json');
+  return path.join(os.tmpdir(), 'dalek-v1-safety.json');
 }
 
 function defaultSafetyState(): V1SafetyState {
@@ -151,8 +151,8 @@ export function loadSafetyState(projectRoot = process.cwd()): V1SafetyState {
       return sanitizeState(JSON.parse(raw));
     }
 
-    // Migrate legacy `.git/info/darlek-v1-safety.json` when no loop-state file exists yet
-    if (!process.env.DARLEK_SAFETY_STATE_PATH) {
+    // Migrate legacy `.git/info/dalek-v1-safety.json` when no loop-state file exists yet
+    if (!process.env.DALEK_SAFETY_STATE_PATH) {
       const legacyPath = resolveLegacyStateFilePath(projectRoot);
       if (fs.existsSync(legacyPath)) {
         const raw = fs.readFileSync(legacyPath, 'utf8');

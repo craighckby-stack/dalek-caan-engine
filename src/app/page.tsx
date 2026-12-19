@@ -52,7 +52,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [logEntries, setLogEntries] = useState<EvolutionLogEntry[]>([]);
   const [overallHealth, setOverallHealth] = useState<'healthy' | 'warning' | 'critical'>('healthy');
-  const [scannedFiles, setScannedFiles] = useState<GitHubFile[]>([]);
+  const [scaanedFiles, setScaanedFiles] = useState<GitHubFile[]>([]);
 
   // ── Boot sequence ──
   const [booting, setBooting] = useState(true);
@@ -155,7 +155,7 @@ export default function Home() {
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
-        const savedState = localStorage.getItem('darlek_cann_system_state');
+        const savedState = localStorage.getItem('dalek_caan_system_state');
         if (savedState) {
           const parsed = JSON.parse(savedState);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -302,7 +302,7 @@ export default function Home() {
           })
           .catch(() => {});
 
-        const savedHallucination = localStorage.getItem('darlek_cann_hallucination_level');
+        const savedHallucination = localStorage.getItem('dalek_caan_hallucination_level');
         if (savedHallucination !== null) {
           const lvl = Number(savedHallucination);
           if (Number.isFinite(lvl)) {
@@ -310,14 +310,14 @@ export default function Home() {
           }
         }
 
-        const savedAutoApprove = localStorage.getItem('darlek_cann_auto_approve');
+        const savedAutoApprove = localStorage.getItem('dalek_caan_auto_approve');
         if (savedAutoApprove === 'true' || savedAutoApprove === 'false') {
           const enabled = savedAutoApprove === 'true';
           autoApproveRef.current = enabled;
           setAutoApprove(enabled);
         }
 
-        const savedAutoApproveRisk = localStorage.getItem('darlek_cann_auto_approve_risk');
+        const savedAutoApproveRisk = localStorage.getItem('dalek_caan_auto_approve_risk');
         if (
           savedAutoApproveRisk === 'low' ||
           savedAutoApproveRisk === 'medium' ||
@@ -328,35 +328,35 @@ export default function Home() {
           setAutoApproveRisk(savedAutoApproveRisk);
         }
 
-        const savedAutoDebate = localStorage.getItem('darlek_cann_auto_debate');
+        const savedAutoDebate = localStorage.getItem('dalek_caan_auto_debate');
         if (savedAutoDebate === 'true' || savedAutoDebate === 'false') {
           const enabled = savedAutoDebate === 'true';
           autoDebateRef.current = enabled;
           setAutoDebate(enabled);
         }
 
-        const savedBackupBranch = localStorage.getItem('darlek_cann_backup_to_branch');
+        const savedBackupBranch = localStorage.getItem('dalek_caan_backup_to_branch');
         if (savedBackupBranch === 'true' || savedBackupBranch === 'false') {
           const enabled = savedBackupBranch === 'true';
           backupToBranchRef.current = enabled;
           setBackupToBranch(enabled);
         }
 
-        const savedBypassV1 = localStorage.getItem('darlek_cann_bypass_v1_gates');
+        const savedBypassV1 = localStorage.getItem('dalek_caan_bypass_v1_gates');
         if (savedBypassV1 === 'true' || savedBypassV1 === 'false') {
           const enabled = savedBypassV1 === 'true';
           bypassV1GatesRef.current = enabled;
           setBypassV1Gates(enabled);
         }
 
-        const savedWenAdv = localStorage.getItem('darlek_cann_wen_adversarial');
+        const savedWenAdv = localStorage.getItem('dalek_caan_wen_adversarial');
         if (savedWenAdv === 'true' || savedWenAdv === 'false') {
           const enabled = savedWenAdv === 'true';
           wenAdversarialRef.current = enabled;
           setWenAdversarial(enabled);
         }
 
-        const savedWenVec = localStorage.getItem('darlek_cann_wen_vector');
+        const savedWenVec = localStorage.getItem('dalek_caan_wen_vector');
         if (
           savedWenVec === 'auto' ||
           savedWenVec === 'reward-hacking' ||
@@ -367,7 +367,7 @@ export default function Home() {
           setWenVector(savedWenVec);
         }
 
-        const savedMutations = localStorage.getItem('darlek_cann_mutations_applied');
+        const savedMutations = localStorage.getItem('dalek_caan_mutations_applied');
         if (savedMutations !== null) {
           const count = Number(savedMutations);
           if (Number.isFinite(count) && count >= 0) {
@@ -375,15 +375,15 @@ export default function Home() {
           }
         }
 
-        const savedFiles = localStorage.getItem('darlek_cann_scanned_files');
+        const savedFiles = localStorage.getItem('dalek_caan_scaaned_files');
         if (savedFiles) {
           const parsedFiles = JSON.parse(savedFiles);
           if (Array.isArray(parsedFiles)) {
-            setScannedFiles(parsedFiles.filter((f) => f && typeof f.path === 'string'));
+            setScaanedFiles(parsedFiles.filter((f) => f && typeof f.path === 'string'));
           }
         }
 
-        const savedFileIdx = localStorage.getItem('darlek_cann_selected_file_index');
+        const savedFileIdx = localStorage.getItem('dalek_caan_selected_file_index');
         if (savedFileIdx !== null) {
           const idx = Number(savedFileIdx);
           if (Number.isFinite(idx) && idx >= -1) {
@@ -391,7 +391,7 @@ export default function Home() {
           }
         }
 
-        const savedPrompts = localStorage.getItem('darlek_cann_custom_prompts');
+        const savedPrompts = localStorage.getItem('dalek_caan_custom_prompts');
         if (savedPrompts) {
           const parsedPrompts = JSON.parse(savedPrompts);
           if (parsedPrompts && typeof parsedPrompts === 'object' && !Array.isArray(parsedPrompts)) {
@@ -431,7 +431,7 @@ export default function Home() {
       // Only sanitize sensitive fields, retaining other state integrity
       const { apiKeys, ...safeState } = systemState;
       const sanitizedState: SystemState = { ...safeState, apiKeys: { github: '', nvidia: '', gemini: '', nvidiaModel: apiKeys.nvidiaModel } };
-      localStorage.setItem('darlek_cann_system_state', JSON.stringify(sanitizedState));
+      localStorage.setItem('dalek_caan_system_state', JSON.stringify(sanitizedState));
     } catch (e) {
       console.error('Failed to sanitize state for storage:', e);
     }
@@ -440,7 +440,7 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_hallucination_level', String(hallucinationLevel));
+      localStorage.setItem('dalek_caan_hallucination_level', String(hallucinationLevel));
     } catch {
       // Ignore
     }
@@ -450,7 +450,7 @@ export default function Home() {
     autoApproveRef.current = autoApprove;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_auto_approve', String(autoApprove));
+      localStorage.setItem('dalek_caan_auto_approve', String(autoApprove));
     } catch {
       // Ignore
     }
@@ -460,7 +460,7 @@ export default function Home() {
     autoApproveRiskRef.current = autoApproveRisk;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_auto_approve_risk', autoApproveRisk);
+      localStorage.setItem('dalek_caan_auto_approve_risk', autoApproveRisk);
     } catch {
       // Ignore
     }
@@ -470,7 +470,7 @@ export default function Home() {
     autoDebateRef.current = autoDebate;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_auto_debate', String(autoDebate));
+      localStorage.setItem('dalek_caan_auto_debate', String(autoDebate));
     } catch {
       // Ignore
     }
@@ -480,7 +480,7 @@ export default function Home() {
     backupToBranchRef.current = backupToBranch;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_backup_to_branch', String(backupToBranch));
+      localStorage.setItem('dalek_caan_backup_to_branch', String(backupToBranch));
     } catch {
       // Ignore
     }
@@ -490,7 +490,7 @@ export default function Home() {
     bypassV1GatesRef.current = bypassV1Gates;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_bypass_v1_gates', String(bypassV1Gates));
+      localStorage.setItem('dalek_caan_bypass_v1_gates', String(bypassV1Gates));
     } catch {
       // Ignore
     }
@@ -500,7 +500,7 @@ export default function Home() {
     wenAdversarialRef.current = wenAdversarial;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_wen_adversarial', String(wenAdversarial));
+      localStorage.setItem('dalek_caan_wen_adversarial', String(wenAdversarial));
     } catch {
       // Ignore
     }
@@ -510,7 +510,7 @@ export default function Home() {
     wenVectorRef.current = wenVector;
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_wen_vector', wenVector);
+      localStorage.setItem('dalek_caan_wen_vector', wenVector);
     } catch {
       // Ignore
     }
@@ -519,7 +519,7 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_mutations_applied', String(mutationsApplied));
+      localStorage.setItem('dalek_caan_mutations_applied', String(mutationsApplied));
     } catch {
       // Ignore
     }
@@ -528,16 +528,16 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_scanned_files', JSON.stringify(scannedFiles));
+      localStorage.setItem('dalek_caan_scaaned_files', JSON.stringify(scaanedFiles));
     } catch {
       // Ignore
     }
-  }, [scannedFiles]);
+  }, [scaanedFiles]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_selected_file_index', String(selectedFileIndex));
+      localStorage.setItem('dalek_caan_selected_file_index', String(selectedFileIndex));
     } catch {
       // Ignore
     }
@@ -546,7 +546,7 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('darlek_cann_custom_prompts', JSON.stringify(customPrompts));
+      localStorage.setItem('dalek_caan_custom_prompts', JSON.stringify(customPrompts));
     } catch {
       // Ignore
     }
@@ -590,7 +590,7 @@ export default function Home() {
   useEffect(() => {
     const bootSequence = [
       { text: '╔══════════════════════════════════════╗', delay: 0 },
-      { text: '║  DARLEK CANN v3.1', delay: 50 },
+      { text: '║  DALEK CAAN v3.1', delay: 50 },
       { text: '║  Dalek Brain Engine · Online', delay: 100 },
       { text: '╚══════════════════════════════════════╝', delay: 150 },
     ];
@@ -612,7 +612,7 @@ export default function Home() {
         }, i * 300);
         timeouts.push(subT);
       });
-      setLogEntries([createLogEntry('SYSTEM', 'DARLEK CANN v3.1 online.')]);
+      setLogEntries([createLogEntry('SYSTEM', 'DALEK CAAN v3.1 online.')]);
     }, 2000);
     timeouts.push(mainTimeout);
 
@@ -629,10 +629,10 @@ export default function Home() {
     let suggestion = '';
     if (!systemState.setupComplete) {
       suggestion = 'Complete setup to begin.';
-    } else if (scannedFiles.length === 0) {
-      suggestion = 'No files scanned yet. Use SCAN REPOSITORY to begin.';
+    } else if (scaanedFiles.length === 0) {
+      suggestion = 'No files scaaned yet. Use SCAN REPOSITORY to begin.';
     } else if (selectedFileIndex === -1) {
-      suggestion = `${scannedFiles.length} files detected. Select a target by typing a number.`;
+      suggestion = `${scaanedFiles.length} files detected. Select a target by typing a number.`;
     } else if (pendingMutation) {
       suggestion = 'A mutation awaits your decision. Type YES to apply or NO to reject.';
     } else if (mutationsApplied > 0 && !batchMode) {
@@ -646,7 +646,7 @@ export default function Home() {
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [systemState.setupComplete, scannedFiles.length, selectedFileIndex, pendingMutation, mutationsApplied, batchMode, booting]);
+  }, [systemState.setupComplete, scaanedFiles.length, selectedFileIndex, pendingMutation, mutationsApplied, batchMode, booting]);
 
   // ─────────────────────────────────────────────
   // LOGGING & MESSAGING HELPERS
@@ -771,8 +771,8 @@ export default function Home() {
     setAllUserRepositories,
     setBranches,
     setBranchesLoading,
-    scannedFiles,
-    setScannedFiles,
+    scaanedFiles,
+    setScaanedFiles,
     setSelectedFileIndex,
     setBatchQueue,
     setBatchProgress,
@@ -833,8 +833,8 @@ export default function Home() {
     setSystemState,
     isLoading,
     setIsLoading,
-    scannedFiles,
-    setScannedFiles,
+    scaanedFiles,
+    setScaanedFiles,
     selectedFileIndex,
     setSelectedFileIndex,
     pendingMutation,
@@ -900,7 +900,7 @@ export default function Home() {
     setMessages,
     pendingMutation,
     setPendingMutation,
-    scannedFiles,
+    scaanedFiles,
     setSelectedFileIndex,
     batchMode,
     setBatchMode,
@@ -1065,14 +1065,14 @@ export default function Home() {
   ]);
 
   useEffect(() => {
-    if (lazyAssPendingStart && scannedFiles.length > 0 && !isLoading) {
+    if (lazyAssPendingStart && scaanedFiles.length > 0 && !isLoading) {
       const timer = setTimeout(() => {
         setLazyAssPendingStart(false);
         quickActionRef.current?.('propose-all');
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [lazyAssPendingStart, scannedFiles, isLoading]);
+  }, [lazyAssPendingStart, scaanedFiles, isLoading]);
 
   useEffect(() => {
     if (!batchMode || pendingMutation || isLoading) return;
@@ -1144,7 +1144,7 @@ export default function Home() {
       <SetupPortal
         systemState={systemState}
         setSystemState={setSystemState}
-        scannedFiles={scannedFiles}
+        scaanedFiles={scaanedFiles}
         tokenInput={tokenInput}
         setTokenInput={setTokenInput}
         ownerInput={ownerInput}
@@ -1257,7 +1257,7 @@ export default function Home() {
           batchQueue={batchQueue}
           batchProgress={batchProgress}
           mutationsApplied={mutationsApplied}
-          scannedFiles={scannedFiles}
+          scaanedFiles={scaanedFiles}
           selectedFileIndex={selectedFileIndex}
           setSelectedFileIndex={setSelectedFileIndex}
           autoDebate={autoDebate}
@@ -1372,7 +1372,7 @@ export default function Home() {
               batchMode={batchMode}
               batchProgress={batchProgress}
               batchQueueLength={batchQueue.length}
-              activeFilePath={batchMode ? batchQueue[batchProgress]?.path : scannedFiles[selectedFileIndex]?.path || undefined}
+              activeFilePath={batchMode ? batchQueue[batchProgress]?.path : scaanedFiles[selectedFileIndex]?.path || undefined}
               mutationsApplied={mutationsApplied}
               onBulkCommit={() => handleQuickAction('bulk-commit')}
               bulkCommitStatus={bulkCommitStatus}

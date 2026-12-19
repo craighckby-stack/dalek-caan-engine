@@ -2,7 +2,7 @@
  * src/app/api/route.ts
  * @file Root API endpoint for health and operational status reporting.
  * @module HealthCheck
- * @description Provides a high-fidelity, observable health check for the Darlek-Cann core service.
+ * @description Provides a high-fidelity, observable health check for the Dalek-Caan core service.
  *              Integrates lightweight dependency readiness checks (e.g., database connection simulation, external service liveness probe).
  * @siphonContext Emulates observability standards from WIRE_ENTROPY and Distributed-Cron-Go, enforcing clear status invariants aligned with EMG self-observation hooks.
  * @architecture Siphon Pattern: Decouples status retrieval from HTTP response generation for testability and invariant enforcement.
@@ -37,7 +37,7 @@ interface IDependencyService {
 /**
  * Simulated concrete implementation inheriting robust patterns.
  */
-class DarlekDependencyService implements IDependencyService {
+class DalekDependencyService implements IDependencyService {
   async checkAll(): Promise<DependencyCheck> {
     console.log("Running non-blocking dependency readiness checks...");
     // Bounded concurrency simulation: minimal latency check to represent I/O readiness
@@ -58,7 +58,7 @@ class DarlekDependencyService implements IDependencyService {
 const buildHealthResponse = (deps: DependencyCheck, isOk: boolean, statusType: HealthCheckResponse['status'], errorMsg?: string): HealthCheckResponse => ({
   ok: isOk,
   status: statusType,
-  service: 'darlek-cann-core',
+  service: 'dalek-caan-core',
   timestamp: new Date().toISOString(),
   metadata: {
     uptimeSeconds: Math.floor(process.uptime()),
@@ -72,7 +72,7 @@ export async function GET(): Promise<NextResponse> {
   try {
     
     // Dependency check instantiated via abstraction layer
-    const dependencyService: IDependencyService = new DarlekDependencyService();
+    const dependencyService: IDependencyService = new DalekDependencyService();
     const dependencies = await dependencyService.checkAll();
 
     const allDependenciesUp = Object.values(dependencies).every(status => status === 'UP');
@@ -106,7 +106,7 @@ export async function GET(): Promise<NextResponse> {
 
     const response = buildHealthResponse(errorDeps, false, 'error', 'Internal service readiness failure: Check environment integrity.');
 
-    // Return 503 Service Unavailable when the process cannot reliably determine its own health.
+    // Return 503 Service Unavailable when the process caanot reliably determine its own health.
     return NextResponse.json(response, { status: 503 }); 
   }
 }

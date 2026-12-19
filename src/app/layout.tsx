@@ -1,7 +1,7 @@
 /**
  * src/app/layout.tsx
- * @description Root layout component for the Darlek Caan Code Evolution Engine.
- * @author DARLEK CANN
+ * @description Root layout component for the Dalek Caan Code Evolution Engine.
+ * @author DALEK CAAN
  * @siphon_source craighckby-stack/EMG, craighckby-stack/WIRE_ENTROPY, craighckby-stack/loop-v2
  * @mandate Enforce structural integrity, clean dependency injection boundaries, and foundational telemetry hooks. Architecture must resist transient failures (Circuit Breaker principle). System initialisation must be non-blocking.
  */
@@ -26,13 +26,13 @@ const shareTechMono = Share_Tech_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Darlek Caan Code Evolution Engine: Agent Orchestrator",
+  title: "Dalek Caan Code Evolution Engine: Agent Orchestrator",
   description: "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform, engineered for maximal systemic robustness and observable state.",
   keywords: ["AI", "Code Evolution", "Agent Orchestration", "System Health"],
   openGraph: {
-    title: "Darlek Caan Code Evolution Engine",
+    title: "Dalek Caan Code Evolution Engine",
     description: "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform.",
-    siteName: "DARLEK CANN System",
+    siteName: "DALEK CAAN System",
     images: ["/og-default.png"]
   },
   icons: {

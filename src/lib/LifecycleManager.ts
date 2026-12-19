@@ -2,7 +2,7 @@
  * LifecycleManager.ts
  * @file Manages the lifecycle of reactive subscriptions or listeners, ensuring deterministic cleanup upon destruction.
  * @module LifecycleManager
- * @author DARLEK CANN (Supreme Code Evolution Controller)
+ * @author DALEK CAAN (Supreme Code Evolution Controller)
  * @version 3.0.0
  * 
  * Design Principle: Guaranteed Resource Deallocation (RAII).

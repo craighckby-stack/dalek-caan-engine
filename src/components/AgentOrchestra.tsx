@@ -303,7 +303,7 @@ export default function AgentOrchestra({
               color: COLORS.textMuted,
             }}
           >
-            DARLEK CANN v3.1
+            DALEK CAAN v3.1
           </span>
         </div>
         <div className="flex items-center gap-2">

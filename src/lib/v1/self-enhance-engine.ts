@@ -408,7 +408,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     candidates = [eligibility.normalized];
   }
 
-  // 4. Verify external LLM availability (Dalek Brain fallback cannot perform non-wEn autonomous mutations)
+  // 4. Verify external LLM availability (Dalek Brain fallback caanot perform non-wEn autonomous mutations)
   const externalLlmAvailable = hasExternalLlmConfigured(options.apiKeys);
   if (!externalLlmAvailable && !allowOfflineFallback && !options.wenAdversarial) {
     const finishedAt = new Date().toISOString();
@@ -701,7 +701,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
         analysis: isFallbackBlocked
           ? 'External LLM unavailable; offline Dalek Brain fallback disabled for autonomous mutations.'
           : 'No response from external LLM providers.',
-        skippedReason: isFallbackBlocked ? 'Offline fallback cannot apply mutations.' : undefined,
+        skippedReason: isFallbackBlocked ? 'Offline fallback caanot apply mutations.' : undefined,
         error: isFallbackBlocked ? undefined : 'External LLM unavailable.',
       });
       continue;

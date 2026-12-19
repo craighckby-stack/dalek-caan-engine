@@ -175,7 +175,7 @@ export function buildDgmLineageSummaryFromEntries(
 }
 
 function resolveHistoryPath(projectRoot = process.cwd()): string {
-  const envOverride = process.env.DARLEK_MUTATION_HISTORY_PATH?.trim();
+  const envOverride = process.env.DALEK_MUTATION_HISTORY_PATH?.trim();
   if (envOverride) {
     return path.resolve(envOverride);
   }

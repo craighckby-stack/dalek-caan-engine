@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         });
         mutatedFiles = mutations.map((m) => m.filePath);
       } catch {
-        // BRAIN DB may not be available — fall back to scanning the repo
+        // BRAIN DB may not be available — fall back to scaaning the repo
       }
     }
 
@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
     // Step 2: Create confined backup directory
     const projectRoot = process.cwd();
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const backupDir = path.resolve(projectRoot, '.darleK-backups', `pre-reboot-${timestamp}`);
+    const backupDir = path.resolve(projectRoot, '.dalek-backups', `pre-reboot-${timestamp}`);
     await fs.mkdir(backupDir, { recursive: true });
 
     // Step 3: Download allowed repo files and write safely within project root
@@ -217,7 +217,7 @@ export async function POST(req: NextRequest) {
       updated,
       failed,
       skipped: skippedCount,
-      backupDir: `.darleK-backups/pre-reboot-${timestamp}`, 
+      backupDir: `.dalek-backups/pre-reboot-${timestamp}`, 
     });
   } catch (error) {
     console.error('Reboot critical failure:', error);

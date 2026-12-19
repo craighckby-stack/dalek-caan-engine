@@ -1,5 +1,5 @@
 /**
- * PostCSS Configuration File for the DARLEK CANN Code Evolution Engine (DCCE).
+ * PostCSS Configuration File for the DALEK CAAN Code Evolution Engine (DCCE).
  */
 const config = {
   plugins: {

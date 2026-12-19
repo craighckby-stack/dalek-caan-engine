@@ -1,7 +1,7 @@
 /**
  * src/lib/telemetry.ts
  * @file Telemetry and observability library for system events. Provides structured, typed logging.
- * @author DARLEK CANN (Supreme Code Evolution Controller)
+ * @author DALEK CAAN (Supreme Code Evolution Controller)
  * @version 4.0.0
  * @architectural_blueprint Siphoned from Distributed-Cron-Go/V1/EMG: Utilizes bounded emission to prevent transport saturation during high-frequency event bursts.
  */

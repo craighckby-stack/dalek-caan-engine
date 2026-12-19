@@ -1,7 +1,7 @@
 'use client';
 
 // EvolutionLog.tsx
-// Displays a chronological log of system mutations or events. Integrates aesthetic patterns from WIRE_ENTROPY and upholds strict Darlek architecture for real-time system telemetry visualization.
+// Displays a chronological log of system mutations or events. Integrates aesthetic patterns from WIRE_ENTROPY and upholds strict Dalek architecture for real-time system telemetry visualization.
 
 /** @file @description Logs critical system state changes, mutations, and external events in a concise, performance-optimized UI component. */
 import React from 'react';

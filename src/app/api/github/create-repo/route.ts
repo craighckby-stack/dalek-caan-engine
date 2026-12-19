@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
         },
         body: JSON.stringify({
           name: cleanRepoName,
-          description: typeof description === 'string' && description.trim() ? description.trim() : 'DARLEK CANN v3.1 — Code Evolution Engine',
+          description: typeof description === 'string' && description.trim() ? description.trim() : 'DALEK CAAN v3.1 — Code Evolution Engine',
           auto_init: true,
           private: false,
         }),
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       'download',
       'work',
       'upload',
-      '.darleK-backups',
+      '.dalek-backups',
       'dist',
       'out',
       'loop-state',

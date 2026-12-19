@@ -6,7 +6,7 @@ import type { PendingMutation } from '@/lib/types';
 
 // Define reusable style constants for architectural robustness and style consolidation
 const ORBITRON_FONT: React.CSSProperties['fontFamily'] = 'var(--font-orbitron), sans-serif';
-const DARLEK_RED = COLORS.dalekRed;
+const DALEK_RED = COLORS.dalekRed;
 const GOLD = COLORS.gold;
 const TEXT_MUTED = COLORS.textMuted;
 const CYAN = COLORS.cyan;
@@ -17,14 +17,14 @@ const headerTitleStyles = {
   fontWeight: 800,
   fontSize: '14px',
   letterSpacing: '0.25em',
-  color: DARLEK_RED,
+  color: DALEK_RED,
 };
 const headerSubtitleStyles = {
   fontFamily: ORBITRON_FONT,
   fontWeight: 800,
   fontSize: '11px',
   letterSpacing: '0.15em',
-  color: DARLEK_RED,
+  color: DALEK_RED,
 };
 const mdHeaderStyle = {
   fontSize: '9px',
@@ -88,18 +88,18 @@ export default function HeaderBar({
       >
         <div className="flex items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2">
-            <Shield size={16} style={{ color: DARLEK_RED }} className="flex-shrink-0" />
+            <Shield size={16} style={{ color: DALEK_RED }} className="flex-shrink-0" />
             <h1
               className="title-glow hidden sm:block"
               style={headerTitleStyles}
             >
-              DARLEK CANN
+              DALEK CAAN
             </h1>
             <span
               className="sm:hidden"
               style={headerSubtitleStyles}
             >
-              DARLEK CANN
+              DALEK CAAN
             </span>
           </div>
           <span
@@ -178,7 +178,7 @@ export default function HeaderBar({
           <button
             onClick={onOpenStatsModal}
             className="flex items-center gap-1.5 px-2 py-0.5 rounded border border-[#ff2020]/30 hover:border-[#ff2020] bg-red-950/20 text-gray-300 hover:text-white cursor-pointer transition-colors"
-            title="Compare DARLEK CANN with other agents"
+            title="Compare DALEK CAAN with other agents"
             style={btnTextStyle}
           >
             <Activity size={10} className="text-red-500 animate-pulse" />
@@ -200,13 +200,13 @@ export default function HeaderBar({
             <div
               className={`w-2 h-2 rounded-full ${setupComplete ? 'pulse-cyan' : 'pulse-red'}`}
               style={{
-                background: setupComplete ? CYAN : DARLEK_RED,
+                background: setupComplete ? CYAN : DALEK_RED,
               }}
             />
             <span
               style={{
                 fontSize: '8px',
-                color: setupComplete ? CYAN : DARLEK_RED,
+                color: setupComplete ? CYAN : DALEK_RED,
                 fontFamily: ORBITRON_FONT,
                 letterSpacing: '0.1em',
               }}

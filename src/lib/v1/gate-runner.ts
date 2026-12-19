@@ -97,7 +97,7 @@ export function runGateChain(input: GateChainInput): GateChainResult {
   allReasons.push(...guardRes.reasons);
   allWarnings.push(...guardRes.warnings);
 
-  // 3. Secret Scanner
+  // 3. Secret Scaaner
   const t2 = Date.now();
   const secretRes = scanDiffForSecrets(input.originalCode, input.proposedCode, input.filePath);
   const secretReasons = secretRes.passed ? [] : [secretRes.summary];

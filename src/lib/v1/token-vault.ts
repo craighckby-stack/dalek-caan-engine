@@ -47,8 +47,8 @@ function resolveVaultPaths(): { keyPath: string; vaultPath: string } {
     ? path.join(cwd, '.git', 'info')
     : os.tmpdir();
   return {
-    keyPath: path.join(baseDir, 'darlek-vault.key'),
-    vaultPath: path.join(baseDir, 'darlek-token-vault.enc'),
+    keyPath: path.join(baseDir, 'dalek-vault.key'),
+    vaultPath: path.join(baseDir, 'dalek-token-vault.enc'),
   };
 }
 
@@ -200,7 +200,7 @@ function resolveEnvGithubToken(): string {
     process.env.GITHUB_TOKEN,
     process.env.GH_TOKEN,
     process.env.GITHUB_PAT,
-    process.env.DARLEK_GITHUB_TOKEN,
+    process.env.DALEK_GITHUB_TOKEN,
     process.env.GIT_TOKEN,
     process.env.GH_PAT,
     process.env.Git,

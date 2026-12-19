@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
       const nonCodeCheck = isNonCodeContent(fileContent);
       if (nonCodeCheck.isNonCode) {
         return NextResponse.json({
-          analysis: `SKIP: ${nonCodeCheck.reason}. This file cannot be meaningfully analyzed or improved by the evolution engine.`,
+          analysis: `SKIP: ${nonCodeCheck.reason}. This file caanot be meaningfully analyzed or improved by the evolution engine.`,
           proposedCode: fileContent,
           riskScore: 0,
           affectedFiles: [],
@@ -245,7 +245,7 @@ export async function POST(req: NextRequest) {
         focusSeed: validRejections.length,
       });
       const fence = win.targetSlice.includes('```') ? '````' : '```';
-      proposeSystemPrompt = `You are DARLEK CANN running in SURGICAL_PATCH_MODE for large files (${fileContent.length} chars, ${win.totalLines} lines).
+      proposeSystemPrompt = `You are DALEK CAAN running in SURGICAL_PATCH_MODE for large files (${fileContent.length} chars, ${win.totalLines} lines).
 Do NOT attempt to rewrite the entire file. Inspect the AST-extracted section window (${win.sectionLabels.join(', ')}) and return exact surgical patches:
 1. Each "searchBlock" MUST match the exact existing text in SOURCE_WINDOW verbatim and uniquely (include 3-8 lines of context so it matches once).
 2. Fix bugs, type-safety gaps, leaks, or dead code strictly within the visible window.
@@ -264,7 +264,7 @@ File path: ${filePath}`;
       userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
     } else {
       proposeSystemPrompt = genesisMode
-        ? `You are the DARLEK CAAN Architectural Engine.
+        ? `You are the DALEK CAAN Architectural Engine.
 Your ONLY TASK in this cycle is to read the file and ADD a comprehensive JSDoc architectural header at the VERY TOP of the file.
 The header MUST explain:
 1. What the file does.

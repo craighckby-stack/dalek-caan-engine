@@ -18,9 +18,9 @@ export async function autoPushChangesToGitHub(params?: {
       return { success: false, pushedCount: 0, error: 'No GitHub token configured in request, environment, or vault.' };
     }
 
-    const owner: string = (params?.owner || process.env.DARLEK_REPO_OWNER || process.env.GITHUB_OWNER || 'craighckby-stack').toString().trim();
-    const repo: string = (params?.repo || process.env.DARLEK_REPO_NAME || process.env.GITHUB_REPO || 'dalek-caan-engine').toString().trim();
-    const branch: string = (params?.branch || process.env.DARLEK_REPO_BRANCH || process.env.GITHUB_BRANCH || 'main').toString().trim();
+    const owner: string = (params?.owner || process.env.DALEK_REPO_OWNER || process.env.GITHUB_OWNER || 'craighckby-stack').toString().trim();
+    const repo: string = (params?.repo || process.env.DALEK_REPO_NAME || process.env.GITHUB_REPO || 'dalek-caan-engine').toString().trim();
+    const branch: string = (params?.branch || process.env.DALEK_REPO_BRANCH || process.env.GITHUB_BRANCH || 'main').toString().trim();
 
     if (!owner || !repo) {
       return { success: false, pushedCount: 0, error: 'Missing required owner or repository identifier for GitHub auto-push.' };

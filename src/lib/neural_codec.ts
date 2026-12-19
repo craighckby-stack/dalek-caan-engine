@@ -1,7 +1,7 @@
 /**
  * neural_codec.ts
  * @description Core codec for encoding/decoding 'Brain Chunks' using Base64 and optional cryptographic shielding.
- * @author DARLEK CANN (Supreme Code Evolution Controller)
+ * @author DALEK CAAN (Supreme Code Evolution Controller)
  * @module neuralCodec
  * @dependencies Buffer (Node.js environment implied)
  * @siphoned From: craighckby-stack/EMG, AI-Project-Genesis-Scaffold

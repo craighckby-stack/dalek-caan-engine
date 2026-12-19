@@ -97,7 +97,7 @@ export function assertNotProtected(filePath: string, allowScaffolding: boolean =
   if (!allowScaffolding && isScaffoldingProtectedPath(normalized)) {
     return { 
       allowed: false,
-      reason: `Scaffolding path guard: "${normalized}" cannot be altered by autonomous self-enhancement.`,
+      reason: `Scaffolding path guard: "${normalized}" caanot be altered by autonomous self-enhancement.`,
     };
   }
   

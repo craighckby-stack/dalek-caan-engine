@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ content: '', success: false, error: 'Invalid JSON request body' }, { status: 400 });
     }
 
-    const { message, history, systemState, scannedFiles, apiKeys, hallucinationLevel, customSystemPrompt } =
+    const { message, history, systemState, scaanedFiles, apiKeys, hallucinationLevel, customSystemPrompt } =
       body as Record<string, unknown>;
 
     if (!message || typeof message !== 'string') {
@@ -211,9 +211,9 @@ export async function POST(req: NextRequest) {
       if (isReadmeOrAnalysis) {
         let filesList: Array<{ path: string; size: number }> = [];
 
-        // Safely process scannedFiles, ensuring type safety from incoming JSON body
-        if (Array.isArray(scannedFiles)) {
-          filesList = scannedFiles
+        // Safely process scaanedFiles, ensuring type safety from incoming JSON body
+        if (Array.isArray(scaanedFiles)) {
+          filesList = scaanedFiles
             .filter((f): f is { path: string; size?: number } => f !== null && typeof f === 'object' && 'path' in f && typeof (f as { path: string; size?: number }).path === 'string')
             .map((f) => ({ path: f.path, size: typeof f.size === 'number' ? f.size : 0 }));
         } else {

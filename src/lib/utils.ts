@@ -3,7 +3,7 @@
  * @file Utility functions providing shared, reliable building blocks for the application.
  * @module utils
  * @description Core utility functions, notably 'cn', for deterministic class merging (Tailwind CSS). This aligns with the clean contract patterns observed in advanced TypeScript stacks (e.g., ECG, loop-v2, EMG). These utilities form the foundational, immutable contract layer upon which all higher-order components (HOCs) and business logic reside.
- * @author DARLEK CANN (Supreme Code Evolution Controller)
+ * @author DALEK CAAN (Supreme Code Evolution Controller)
  * @dependency clsx
  * @dependency tailwind-merge
  */

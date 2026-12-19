@@ -1,5 +1,5 @@
 {
-  "name": "Darlek Caan Code Evolution Engine",
+  "name": "Dalek Caan Code Evolution Engine",
   "id": "dcce-v1",
   "version": "2.2.0",
   "description": "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform with bounded mutation semantics and safety-governed self-modification.",
@@ -53,7 +53,7 @@
     "codeql": true,
     "sanitizer": true,
     "idPiiScan": true,
-    "dependencyScanning": {"enabled": true, "strategy": "fail-fast", "allowedVulns": "none"},
+    "dependencyScaaning": {"enabled": true, "strategy": "fail-fast", "allowedVulns": "none"},
     "secretsDetection": {"enabled": true, "patterns": ["aws", "google", "github", "generic-api-key", "private-tokens"]},
     "signing": {"enabled": true, "provider": "sigstore"}
   },

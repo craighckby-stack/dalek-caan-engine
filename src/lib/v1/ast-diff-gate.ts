@@ -200,7 +200,7 @@ function checkCallableCompatibility(
     }
   }
 
-  // Return type cannot be changed or silently stripped once specified
+  // Return type caanot be changed or silently stripped once specified
   if (orig.returnType && orig.returnType !== prop.returnType) {
     issues.push(`${symbol} return type changed ("${orig.returnType}" -> "${prop.returnType || 'inferred'}").`);
   }

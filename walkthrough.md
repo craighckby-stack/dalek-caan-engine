@@ -61,7 +61,7 @@ This blueprint formalizes the hardened security posture by synthesizing patterns
 | Area | File | How It's Protected |
 |---|---|---|
 | GitHub Path & Ref Confinement | `src/lib/github-validation.ts` | Enforces character/format rules for tokens, owners, repositories, branches, SHAs, and file paths, rejecting CRLF injection, `..` traversal, URL protocol overrides, and sensitive local files before any network or filesystem action. |
-| Database Access & Transactions | `src/app/api/brain/route.ts` | Uses parameterized Prisma ORM queries backed by SQLite with atomic `$transaction` blocks ensuring `mutationsApplied` and `mutationsRejected` cannot drift negative or double-count. |
+| Database Access & Transactions | `src/app/api/brain/route.ts` | Uses parameterized Prisma ORM queries backed by SQLite with atomic `$transaction` blocks ensuring `mutationsApplied` and `mutationsRejected` caanot drift negative or double-count. |
 | Server-Side Environment Boundaries | `src/app/api/setup/test-connection/route.ts` | Restricts `process.env.GEMINI_API_KEY` usage strictly to server-side Gemini calls and enforces explicit caller-supplied tokens for GitHub API requests with 10-second `AbortController` timeouts. |
 | Browser Execution Isolation | `src/lib/sandbox.ts` | Executes untrusted code blobs inside an opaque-origin `sandbox="allow-scripts"` iframe without `allow-same-origin`, preventing access to parent DOM, cookies, or `localStorage`. |
 | Security Headers & Origin Checks | `src/middleware/SecurityMiddleware.ts` | Validates allowed request origins, blocks suspicious injection query/body payloads on protected routes, and attaches CSP, `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy` headers. |
@@ -139,7 +139,7 @@ All GitHub identifiers are checked by `isValidGithubOwner`, `isValidGithubRepo`,
 | Issue Type | Browser Sandbox Bypass & DOM Script Injection |
 | Impact | High |
 | Affected File | `src/lib/sandbox.ts:17` |
-| Test Scenario | Calling `testCodeInSandbox("</script><script>window.parent.localStorage.getItem('darlek_cann_system_state')</script>")` |
+| Test Scenario | Calling `testCodeInSandbox("</script><script>window.parent.localStorage.getItem('dalek_caan_system_state')</script>")` |
 
 #### How It Was Fixed
 Removed `allow-same-origin` from the iframe `sandbox` attribute so the frame runs on an opaque origin with no access to parent cookies, `localStorage`, or DOM, and encoded the user string via `JSON.stringify` with `<`/`>` Unicode escaping (`\u003c`, `\u003e`).
@@ -152,7 +152,7 @@ Removed `allow-same-origin` from the iframe `sandbox` attribute so the frame run
 | 3 | Even inside the sandbox module, `window.parent.localStorage` throws a cross-origin `SecurityError` and parent only accepts `SANDBOX_RESULT` messages from `iframe.contentWindow`. | **Handled Safely** |
 
 #### Conclusion
-**Fix Verified** - Untrusted code tested in the browser sandbox cannot break out of the string literal or read parent application storage or API keys.
+**Fix Verified** - Untrusted code tested in the browser sandbox caanot break out of the string literal or read parent application storage or API keys.
 
 ---
 

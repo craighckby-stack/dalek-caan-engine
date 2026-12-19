@@ -1,5 +1,5 @@
 /**
- * DARLEK CANN v3.1 — Unified LLM Provider
+ * DALEK CAAN v3.1 — Unified LLM Provider
  *
  * NVIDIA NIM (primary when key configured) -> Gemini API -> SDK -> Dalek Brain (local, zero-network)
  *
@@ -37,7 +37,7 @@ interface LlmGateState {
   sdkStrikes: number;
 }
 
-const LLM_GATE_SLOT = '__darlekLlmGateState';
+const LLM_GATE_SLOT = '__dalekLlmGateState';
 const SDK_CALL_TIMEOUT_MS = 90_000;
 const SDK_COOLDOWN_LADDER_MS: number[] = [2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000];
 

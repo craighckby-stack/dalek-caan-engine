@@ -124,7 +124,7 @@ export default function ChatSetupSteps({
           <div className="flex items-center justify-center gap-2 py-4">
             <Loader2 size={14} className="animate-spin" style={{ color: COLORS.dalekRed }} />
             <span style={{ color: COLORS.textMuted, fontSize: '11px', fontFamily: 'var(--font-share-tech-mono), monospace' }}>
-              Scanning branches...
+              Scaaning branches...
             </span>
           </div>
         ) : branches.length > 0 ? (

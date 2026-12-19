@@ -1,5 +1,5 @@
 /**
- * DARLEK CAAN — Gemini API Utility (@google/genai SDK)
+ * DALEK CAAN — Gemini API Utility (@google/genai SDK)
  *
  * Uses active Gemini 4 / 3.5-lite models via the official @google/genai SDK with:
  * - Process-wide (globalThis) serialized concurrency queue & per-model circuit breakers
@@ -69,7 +69,7 @@ interface GeminiSharedState {
   queue: Array<() => void>;
 }
 
-const GEMINI_SHARED_SLOT = '__darlekGeminiDirectShared';
+const GEMINI_SHARED_SLOT = '__dalekGeminiDirectShared';
 
 function getShared(): GeminiSharedState {
   const g = globalThis as unknown as { [GEMINI_SHARED_SLOT]?: GeminiSharedState };
@@ -318,7 +318,7 @@ export function jsonSchemaToGeminiSchema(raw: unknown): Schema | undefined {
           convertedProps[key] = sub;
         }
       }
-      // Gemini Type.OBJECT cannot be empty
+      // Gemini Type.OBJECT caanot be empty
       if (Object.keys(convertedProps).length === 0) {
         return undefined;
       }

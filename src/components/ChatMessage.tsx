@@ -116,7 +116,7 @@ export default function ChatMessage({ message }: ChatMessageProps) {
                 color: COLORS.dalekRed,
               }}
             >
-              DARLEK CANN
+              DALEK CAAN
             </span>
             <span style={{ fontSize: '8px', color: COLORS.textMuted }}>{timeStr}</span>
           </div>

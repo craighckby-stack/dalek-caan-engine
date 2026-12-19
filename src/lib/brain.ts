@@ -161,7 +161,7 @@ export class Brain extends EventTarget {
    */
   async ingest(payload: string): Promise<void> {
     if (!payload) {
-      throw new Error('Payload cannot be empty');
+      throw new Error('Payload caanot be empty');
     }
 
     try {
@@ -313,7 +313,7 @@ export class Brain extends EventTarget {
    */
   getChunk(path: string): BrainChunk | undefined {
     if (!path) {
-      throw new Error('Path cannot be empty');
+      throw new Error('Path caanot be empty');
     }
     return this._substrate.get(path);
   }
@@ -338,7 +338,7 @@ export class Brain extends EventTarget {
    */
   async synchronize(payload: string): Promise<void> {
     if (!payload) {
-      throw new Error('Payload cannot be empty');
+      throw new Error('Payload caanot be empty');
     }
 
     this.transition(BrainState.SYNCHRONIZING);

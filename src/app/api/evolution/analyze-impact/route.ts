@@ -166,7 +166,7 @@ const { originalCode, proposedCode, filePath, riskScore, apiKeys, hallucinationL
         ? extractPatchTargetWindow(proposedCode, filePath, { maxWindowChars: 16000, focusSeed: 0 }).targetSlice
         : proposedCode;
 
-    const systemPrompt = `You are an automated code review agent for DARLEK CANN. Analyze the diff between original and proposed code.
+    const systemPrompt = `You are an automated code review agent for DALEK CAAN. Analyze the diff between original and proposed code.
 
 Focus ONLY on things that could BREAK:
 - Missing dependencies or imports

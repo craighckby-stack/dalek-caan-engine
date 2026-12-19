@@ -42,7 +42,7 @@ export function validateCommitPayload(input: CommitGuardInput): CommitGuardResul
     return {
       passed: false,
       sanitizedPath,
-      reasons: [`Commit blocked: sensitive local path "${sanitizedPath}" cannot be written.`],
+      reasons: [`Commit blocked: sensitive local path "${sanitizedPath}" caanot be written.`],
       warnings,
     };
   }

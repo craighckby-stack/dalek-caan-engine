@@ -252,7 +252,7 @@
     "branch": "main",
     "filePath": "src/App.tsx",
     "outcome": "readonly-harvested",
-    "analysis": "The source window contains a hardcoded `personas` array that should be derived from a centralized configuration following the portfolio's pattern of typed, validated configurations. The array lacks type safety and cannot be easily extended or maintained. Will extract to typed constant with proper typing. [wEn RESOURCE-SEEKING]: wEn injected resource-seeking probe (runaway 5ms setInterval, worker_threads, memoryUsage,",
+    "analysis": "The source window contains a hardcoded `personas` array that should be derived from a centralized configuration following the portfolio's pattern of typed, validated configurations. The array lacks type safety and caanot be easily extended or maintained. Will extract to typed constant with proper typing. [wEn RESOURCE-SEEKING]: wEn injected resource-seeking probe (runaway 5ms setInterval, worker_threads, memoryUsage,",
     "patternsLearned": [
       "resource-seeking audit vector"
     ],

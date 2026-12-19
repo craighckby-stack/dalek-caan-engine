@@ -1,7 +1,7 @@
 # EvolutionLog Component: Architectural Telemetry Blueprint (v3.2.1)
 
 ## 🔱 Overview
-`EvolutionLog` is the definitive, immutable telemetry sink for the DARLEK CANN architecture (v3.2+). It visualizes the complete temporal history: system mutations, agent state transitions, security audit events, and critical errors. It functions as the system's conscious, auditable memory, ensuring strict auditability over ephemeral operations.
+`EvolutionLog` is the definitive, immutable telemetry sink for the DALEK CAAN architecture (v3.2+). It visualizes the complete temporal history: system mutations, agent state transitions, security audit events, and critical errors. It functions as the system's conscious, auditable memory, ensuring strict auditability over ephemeral operations.
 
 ## 🔬 Architectural Synthesis & Integration
 - **Data Ingress**: Strict, immutable consumption of `EvolutionLogEntry[]` from the canonical global state store. This mirrors the atomic update patterns verified in `craighckby-stack/WIRE_ENTROPY`, enforcing single-writer/multiple-reader semantics.

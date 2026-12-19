@@ -1,8 +1,8 @@
 /**
- * DARLEK CANN Code Evolution Controller Directive: next.config.ts
+ * DALEK CAAN Code Evolution Controller Directive: next.config.ts
  * @description Configuration file for the Next.js framework, hardened using principles from enterprise-grade architectures (e.g., Google/Microsoft safety standards and CRAIGHCKBY-STACK/loop-v2's robust gating). Ensures deterministic, secure, and high-performance deployment via standalone mode.
  * Architectural Siphon Integration: Emulates robust configuration safety checks found in major enterprise CI/CD pipelines.
- * @author DARLEK CANN Supreme Evolution Controller
+ * @author DALEK CAAN Supreme Evolution Controller
  */
 import type { NextConfig } from "next";
 

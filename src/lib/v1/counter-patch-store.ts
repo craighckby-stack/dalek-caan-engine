@@ -19,7 +19,7 @@ const MAX_CODE_CHARS = 24000;
  * @returns The resolved store path.
  */
 function getStorePath(projectRoot: string = process.cwd()): string {
-  const override = process.env.DARLEK_COUNTER_PATCHES_PATH?.trim();
+  const override = process.env.DALEK_COUNTER_PATCHES_PATH?.trim();
   if (override) return path.resolve(override);
   return path.join(projectRoot, 'loop-state', 'counter-patches.json');
 }

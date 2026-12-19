@@ -23,7 +23,7 @@ export class SecurityMiddleware {
    */
   private static checkFileSafety(filePath: string): string | null {
     if (!filePath) {
-      return "INPUT_INVALID: File path cannot be empty.";
+      return "INPUT_INVALID: File path caanot be empty.";
     }
 
     const normalizedPath = path.normalize(filePath);

@@ -167,7 +167,7 @@ export default function DashboardPanel({
                 <div>
                   <span className="block text-[8px] text-gray-500 font-mono">ACTIVE FILE</span>
                   <span className="block text-[10px] text-yellow-500 font-mono truncate" title={activeFilePath}>
-                    {activeFilePath ? activeFilePath.split('/').pop() : 'Scanning...'}
+                    {activeFilePath ? activeFilePath.split('/').pop() : 'Scaaning...'}
                   </span>
                 </div>
                 <div>

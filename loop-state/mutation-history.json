@@ -472,7 +472,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": "next-env.d.ts",
       "patchApplied": true,
       "isResolved": false,
@@ -617,7 +617,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": "eslint.config.mjs",
       "patchApplied": true,
       "isResolved": false,
@@ -728,7 +728,7 @@
     "outcome": "applied",
     "provider": "NVIDIA (poolside/laguna-xs-2.1)",
     "mutationMode": "full-rewrite",
-    "analysis": "The ARCHITECTURE_OVERVIEW.md document describes DARLEK CANN as a bounded autonomy system with 5-layer data flow and global siphon integration. Key improvements needed: (1) Add explicit resilience patterns (circuit breake",
+    "analysis": "The ARCHITECTURE_OVERVIEW.md document describes DALEK CAAN as a bounded autonomy system with 5-layer data flow and global siphon integration. Key improvements needed: (1) Add explicit resilience patterns (circuit breake",
     "nodeId": "node_mxtzakqh_vphh",
     "parentId": "node_mxtz9afc_e6m1",
     "generation": 9,
@@ -736,7 +736,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": "docs/ARCHITECTURE_OVERVIEW.md",
       "patchApplied": true,
       "isResolved": true,
@@ -815,7 +815,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": "AGENTS.md",
       "patchApplied": true,
       "isResolved": true,
@@ -894,7 +894,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": ".gitignore",
       "patchApplied": true,
       "isResolved": true,
@@ -973,7 +973,7 @@
     "patchCount": 6,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": "src/app/api/brain/route.ts",
       "patchApplied": true,
       "isResolved": true,
@@ -1080,7 +1080,7 @@
     "patchCount": 0,
     "evaluationReport": {
       "schemaVersion": "report_v2",
-      "evolutionController": "DARLEK_CAAN",
+      "evolutionController": "DALEK_CAAN",
       "targetFile": ".env.example",
       "patchApplied": true,
       "isResolved": true,
@@ -1208,7 +1208,7 @@
     "provider": "NVIDIA (poolside/laguna-xs-2.1)",
     "mutationMode": "surgical-patch",
     "analysis": "Surgical improvements for fetchGithubFile, fetchGithubRepoTree, and POST functions. Added proper error handling for io.ReadAll-style discards, bounds checking for semaphore operations, and resource leak prevention. Injec",
-    "reason": "src/app/api/chat/route.ts(99,10): error TS2304: Cannot find name '_wenGateBypass'.",
+    "reason": "src/app/api/chat/route.ts(99,10): error TS2304: Caanot find name '_wenGateBypass'.",
     "patchCount": 3
   },
   {

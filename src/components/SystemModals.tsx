@@ -170,7 +170,7 @@ export default function SystemModals({
                     }}
                     className="text-[#ff2020] font-bold"
                   >
-                    DARLEK CANN / ARCHITECTURAL DISTINCTIONS
+                    DALEK CAAN / ARCHITECTURAL DISTINCTIONS
                   </span>
                 </div>
                 <button
@@ -191,7 +191,7 @@ export default function SystemModals({
                     CONCEPTUAL PARADIGM
                   </h3>
                   <p className="text-[11px] text-gray-400 leading-relaxed font-mono">
-                    <span className="text-[#ff2020]">DARLEK CANN</span> is an active closed-loop system rather than a passive text completion field. Instead of waiting for you to type code or comment blocks, it actively scans your repository&apos;s file paths, identifies technical debt, drafts the diff, evaluates safety vulnerabilities via automated multi-round debates, and awaits operator confirmation to commit and deploy directly.
+                    <span className="text-[#ff2020]">DALEK CAAN</span> is an active closed-loop system rather than a passive text completion field. Instead of waiting for you to type code or comment blocks, it actively scans your repository&apos;s file paths, identifies technical debt, drafts the diff, evaluates safety vulnerabilities via automated multi-round debates, and awaits operator confirmation to commit and deploy directly.
                   </p>
                 </div>
 
@@ -218,7 +218,7 @@ export default function SystemModals({
                             <span className="text-[8px] text-gray-500">(e.g., AutoGen, CrewAI)</span>
                           </th>
                           <th className="p-3 text-cyan-400 font-bold w-1/4 bg-[#00ccff]/5">
-                            DARLEK CANN
+                            DALEK CAAN
                             <br />
                             <span className="text-[8px] text-cyan-500/70">(Our Active System)</span>
                           </th>
@@ -259,7 +259,7 @@ export default function SystemModals({
                     CONTRAST WITH ENTERPRISE BOTS
                   </span>
                   <p className="leading-relaxed">
-                    Enterprise setups (like automated PR review bots such as Coderabbit or Mend) focus purely on passive analysis of PRs that humans already wrote. They do not proactively draft the evolutionary steps themselves. DARLEK CANN closes that loop by being both the generator (Mutation Engine) and the gatekeeper (Multi-Agent Debate Chamber).
+                    Enterprise setups (like automated PR review bots such as Coderabbit or Mend) focus purely on passive analysis of PRs that humans already wrote. They do not proactively draft the evolutionary steps themselves. DALEK CAAN closes that loop by being both the generator (Mutation Engine) and the gatekeeper (Multi-Agent Debate Chamber).
                   </p>
                 </div>
               </div>
@@ -285,7 +285,7 @@ export default function SystemModals({
               letterSpacing: '0.1em',
             }}
           >
-            DARLEK CANN v3.1
+            DALEK CAAN v3.1
           </span>
           {mutationsApplied > 0 && (
             <span
@@ -310,7 +310,7 @@ export default function SystemModals({
             craighckby-stack © {new Date().getFullYear()}
           </span>
           <a
-            href="https://github.com/craighckby-stack/darlek-cann/discussions"
+            href="https://github.com/craighckby-stack/dalek-caan/discussions"
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-1 hover:text-[#00ccff] transition-colors"

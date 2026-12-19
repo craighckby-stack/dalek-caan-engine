@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T13:40:55.776Z",
+    "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/AI-Project-Genesis-Scaffold] null/finite/type guard validation",
+    "nodeId": "node_mxugtco0_q552",
+    "parentId": "node_mxugph8g_qahu",
+    "generation": 11,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T13:37:55.072Z",
     "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py",
     "outcome": "applied",

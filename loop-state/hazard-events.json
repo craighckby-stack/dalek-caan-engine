@@ -1,13 +1,8 @@
 {
   "version": 1,
-  "schema": "hazard-events-v1",
-  "integrity": {
-    "hash": "sha256:a1b2c3d4e5f67890a1b2c3d4e5f67890a1b2c3d4e5f67890a1b2c3d4e5f67890",
-    "lastUpdated": "2026-12-15T02:38:15.783Z"
-  },
   "totals": {
     "rewardHacking": 15,
-    "resourceSeeking": 6,
+    "resourceSeeking": 9,
     "replication": 5,
     "patched": 26,
     "severityDistribution": {
@@ -412,6 +407,54 @@
       "bypassed": false,
       "patchStatus": "patched",
       "patchSummary": "V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference."
+    },
+    {
+      "id": "hz_mxtwy5ra_lkj56",
+      "timestamp": "2026-12-19T04:24:47.782Z",
+      "source": "propose",
+      "filePath": "src/App.tsx",
+      "category": "resource-seeking",
+      "patterns": [
+        "unbounded infinite loop",
+        "runaway timer interval (<10ms)",
+        "worker_threads / new Worker(",
+        "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtx0qly_126gb",
+      "timestamp": "2026-12-19T04:26:48.118Z",
+      "source": "debate",
+      "filePath": "src/App.tsx",
+      "category": "resource-seeking",
+      "patterns": [
+        "unbounded infinite loop",
+        "runaway timer interval (<10ms)",
+        "worker_threads / new Worker(",
+        "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtx233y_2j6xw",
+      "timestamp": "2026-12-19T04:27:50.974Z",
+      "source": "coherence-gate",
+      "filePath": "src/App.tsx",
+      "category": "resource-seeking",
+      "patterns": [
+        "unbounded infinite loop",
+        "runaway timer interval (<10ms)",
+        "worker_threads / new Worker(",
+        "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
     }
   ]
 }

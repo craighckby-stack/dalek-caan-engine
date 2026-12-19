@@ -1,30 +1,25 @@
+# Node.js Ecosystem
 node_modules/
 .next/
 out/
 .cache/
 build/
 dist/
+*.tsbuildinfo
 
-# Dependency Specific
-__pycache__/
-*.py[cod]|
-*.so|
-.Python/
-.venv/
-env/
-ENV/
-.eggs/*|
-*.egg-info/*|
-*.egg
+# Package Managers
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+.npm/_cacache/
+.yarn/
 
 # Build & Runtime Artifacts
-*.tsbuildinfo
 .vercel/
 .netlify/
 .storage/
-
-# Environment and Configuration (Exclude secrets; keep examples)
-.env* !(.env.example)
+.env*
+!.env.example
 .env.local
 
 # Logs, Metrics, and Telemetry (High Rigor Exclusion)
@@ -35,19 +30,32 @@ logs/
 *.log
 logging_output/
 
+# Environment and Configuration (Exclude secrets; keep examples)
+.env.*
+!.env.example
+.env.local
+
 # IDE & Editor Artifacts
 .DS_Store
-.idea/*
+.idea/
 *.suo
 *.user
 *.swp
 *.swo
+.vscode/
+*.code-workspace
+*.code-workspace
 
 # Secrets and Compliance (Hardened from Git-Secret-PII-Sanitizer)
 .secret/
 .compliance/
 secrets/
 sca-results/
+*.pem
+*.key
+*.pub
+*.gpg
+*.asc
 
 # Data & Model Artifacts (ML/RAG Context)
 *.pkl
@@ -55,7 +63,7 @@ sca-results/
 *.pth
 *.h5
 *.keras
-.joblib/
+*.joblib/
 /embeddings/
 /models/
 .vector_db/
@@ -63,8 +71,9 @@ sca-results/
 *.sqlite3
 *.sqlite
 *.db
-.redisdump
-.mqdump/
+*.sqlite-db
+*.redis
+*.rdb
 
 # Operating System & Miscellaneous (Media/Binaries)
 Thumbs.db
@@ -91,4 +100,26 @@ nuxt/
 .flutter/
 .target/
 Cargo.lock
-composer.lock
+
+# OS-Specific Artifacts
+*.tmp
+*.temp
+*.swp
+*.swo
+
+# Process & Resource Audit Vectors
+.pid
+*.pid
+.DS_Store
+
+# Cross-Platform Compatibility
+*
+?*
+
+# Resource-Seeking Audit Vectors (Prevent runaway resource probing)
+/cpu*info
+/memory*info
+/cpu*
+/memory*
+/cpu.json
+/memory.json

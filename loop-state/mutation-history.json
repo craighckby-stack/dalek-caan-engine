@@ -1,5 +1,84 @@
 [
   {
+    "timestamp": "2026-12-19T04:28:52.656Z",
+    "filePath": ".gitignore",
+    "outcome": "applied",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "full-rewrite",
+    "analysis": "The .gitignore contains several critical issues that compromise security, resource management, and cross-platform compatibility. Line-ending inconsistencies with pipe characters create invalid patterns. Environment file ",
+    "nodeId": "node_mxtx3epc_3k5w",
+    "parentId": "node_mxtx23rf_k9ed",
+    "generation": 5,
+    "accuracyScore": 1,
+    "patchCount": 0,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": ".gitignore",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 4,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 4,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "1422 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] .gitignore: PASS_TO_PASS=4, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-19T04:28:47.874Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T04:27:51.819Z",
+    "filePath": "craighckby-stack/Ephemeral-Mind-Gem-Core:src/App.tsx",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/Ephemeral-Mind-Gem-Core] resource-seeking audit vector",
+    "nodeId": "node_mxtx23rf_k9ed",
+    "parentId": "node_mxsy4bow_sjrx",
+    "generation": 4,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-18T12:09:48.848Z",
     "filePath": "src/app/api/brain/route.ts",
     "outcome": "applied",

@@ -28,6 +28,12 @@
       "consecutiveNoOps": 0,
       "lockedUntilMs": 0,
       "lastTouchedMs": 1797595788845
+    },
+    ".gitignore": {
+      "filePath": ".gitignore",
+      "consecutiveNoOps": 0,
+      "lockedUntilMs": 0,
+      "lastTouchedMs": 1797654532655
     }
   },
   "maxSaturationLockMs": 86400000

@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxugph8e_cn9h",
+    "timestamp": "2026-12-19T13:37:55.070Z",
+    "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",
+    "branch": "Main",
+    "filePath": "00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The file contains extensive defensive code with redundant isinstance checks and repetitive validation patterns. Key issues identified: (1) Redundant type checks using str if...else patterns that always succeed; (2) Duplicate validation logic that could be consolidated; (3) Dead imports (hmac, math, time) partially unused; (4) Inconsistent metadata handling between KnowledgeEntry and DomainEntry; (5) Over-defensive de",
+    "patternsLearned": [
+      "null/finite/type guard validation"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxugerba_dvwc",
     "timestamp": "2026-12-19T13:29:34.918Z",
     "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",

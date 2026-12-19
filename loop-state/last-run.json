@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-12-19T06:09:47.730Z",
+  "timestamp": "2026-12-19T07:53:40.410Z",
   "ok": true,
   "cyclesRun": 3,
   "mutationsApplied": 0,
   "dryRun": false,
   "llmAvailable": true,
-  "errorsCount": 2,
-  "provider": "None (external LLM required)",
-  "summary": "Cycles: 3, Applied: 0, Saved Counter-Patches: 0, Errors: 2, DryRun: false"
+  "errorsCount": 0,
+  "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+  "summary": "Cycles: 3, Applied: 0, Saved Counter-Patches: 1, Errors: 0, DryRun: false"
 }

@@ -1,25 +1,133 @@
 [
   {
-    "timestamp": "2026-12-19T06:09:47.729Z",
+    "timestamp": "2026-12-19T07:53:40.410Z",
     "filePath": "src/app/api/evolution/auto-test/route.ts",
     "outcome": "patch-failed",
     "provider": "NVIDIA (poolside/laguna-xs-2.1)",
     "mutationMode": "surgical-patch",
-    "analysis": "The target functions lack defensive error handling, input validation, and caching opportunities. stripCommentsAndStrings processes potentially malformed input without try-catch. runTypeScriptSyntaxCheck and validation fu",
-    "nodeId": "node_mxu0p6tt_f53d",
-    "parentId": "node_mxu0k6jc_a9of",
-    "generation": 2,
+    "analysis": "The route.ts file contains several high-impact improvements available from cross-repository insights. Key architectural patterns include: (1) retry/backoff resilience patterns from cockatiel for robust async operations, ",
+    "nodeId": "node_mxu4erzu_8mwl",
+    "parentId": "legacy_node_12",
+    "generation": 1,
     "accuracyScore": 0.15,
-    "reason": "Surgical patch failed validation: Hunk #1: searchBlock did not match target file verbatim."
+    "reason": "Surgical patch failed validation: Hunk #3: searchBlock did not match target file verbatim.; Hunk #4: searchBlock did not match target file verbatim."
   },
   {
-    "timestamp": "2026-12-19T06:05:54.072Z",
-    "filePath": "craighckby-stack/Huxley-Singularity-Loop-:lib/diagnostic-engine.ts",
+    "timestamp": "2026-12-19T07:51:55.565Z",
+    "filePath": "src/app/api/chat/route.ts",
+    "outcome": "gate-blocked",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The target file has critical issues: missing 'return res.text()' in fetchGithubFile after ok check, potential io.ReadAll error discard patterns, and needs architectural improvements from cross-repository insights. Key fi",
+    "nodeId": "node_mxu4cj3h_gy6g",
+    "parentId": "node_mxu4b7ad_6s6g",
+    "generation": 2,
+    "accuracyScore": 0.0889,
+    "reason": "TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/73, ( 154/154, [ 15/15) | v1:gate-chain: TypeSc",
+    "patchCount": 1,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "src/app/api/chat/route.ts",
+      "patchApplied": true,
+      "isResolved": false,
+      "verdict": "FAIL",
+      "safetyScore": 80,
+      "nodeScore": 0.0889,
+      "regressionSummary": {
+        "passToPass": 7,
+        "failToPass": 0,
+        "regressions": 2,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0.2222,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "13797 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "fail",
+            "transition": "PASS_TO_FAIL",
+            "detail": "Imbalance detected ({ 71/73, ( 154/154, [ 15/15)"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "fail",
+            "transition": "PASS_TO_FAIL",
+            "detail": "TypeScript syntax error(s): Line 69: Declaration or statement expected. | Line 69: 'try' expected. | Line 73: Declaration or statement expected."
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [FAIL] src/app/api/chat/route.ts: PASS_TO_PASS=7, FAIL_TO_PASS=0, REGRESSIONS=2, RESOLVED=NO, NODE_SCORE=0.09",
+      "generatedAt": "2026-12-19T07:51:55.562Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T07:50:53.605Z",
+    "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py",
     "outcome": "applied",
     "provider": "Cross-Repo Harvest",
     "mutationMode": "surgical-patch",
-    "analysis": "[craighckby-stack/Huxley-Singularity-Loop-] null/finite/type guard validation, caching / memoization / deduplication, bounded concurrency / rate-limiting / queue",
-    "nodeId": "node_mxu0k6jc_a9of",
+    "analysis": "[craighckby-stack/AI-Project-Genesis-Scaffold] caching / memoization / deduplication",
+    "nodeId": "node_mxu4b7ad_6s6g",
     "parentId": "legacy_node_14",
     "generation": 1,
     "accuracyScore": 0.85

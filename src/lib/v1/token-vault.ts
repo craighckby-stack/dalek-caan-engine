@@ -63,8 +63,8 @@ function writeAtomicPrivateFile(filePath: string, content: string): void {
 function getOrCreateMasterKey(createIfMissing: boolean): Buffer | null {
   const { keyPath } = resolveVaultPaths();
   try {
-    if (fs.existsSync(keyPath)) {
-      const hex = fs.readFileSync(keyPath, 'utf8').trim();
+    if (fs.existsSync(/*turbopackIgnore: true*/ keyPath)) {
+      const hex = fs.readFileSync(/*turbopackIgnore: true*/ keyPath, 'utf8').trim();
       if (/^[0-9a-fA-F]{64}$/.test(hex)) {
         return Buffer.from(hex, 'hex');
       }
@@ -98,13 +98,13 @@ function maskSecret(secret?: string): string | undefined {
 /** Evaluates loadVaultSecrets cleanly within token-vault.ts. */
 export function loadVaultSecrets(): VaultSecrets {
   const { vaultPath } = resolveVaultPaths();
-  if (!fs.existsSync(vaultPath)) return {};
+  if (!fs.existsSync(/*turbopackIgnore: true*/ vaultPath)) return {};
 
   const key = getOrCreateMasterKey(false);
   if (!key) return {};
 
   try {
-    const raw = fs.readFileSync(vaultPath, 'utf8');
+    const raw = fs.readFileSync(/*turbopackIgnore: true*/ vaultPath, 'utf8');
     const env = JSON.parse(raw) as SealedVaultEnvelope;
     if (
       !env ||
@@ -186,8 +186,8 @@ export function saveVaultSecrets(partial: {
 export function clearVaultSecrets(): VaultPublicStatus {
   const { vaultPath } = resolveVaultPaths();
   try {
-    if (fs.existsSync(vaultPath)) {
-      fs.rmSync(vaultPath, { force: true });
+    if (fs.existsSync(/*turbopackIgnore: true*/ vaultPath)) {
+      fs.rmSync(/*turbopackIgnore: true*/ vaultPath, { force: true });
     }
   } catch {
     // Best-effort cleanup

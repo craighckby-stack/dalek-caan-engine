@@ -76,7 +76,13 @@ export async function POST(req: NextRequest) {
       hallucinationLevel,
       wenAdversarial,
       applyFork,
+      applySelf,
     } = body as Record<string, unknown>;
+
+    const shouldApplySelf =
+      applySelf === true ||
+      action === 'siphon-and-mutate' ||
+      action === 'auto-discover-and-mutate';
 
     const projectRoot = process.cwd();
 
@@ -103,6 +109,21 @@ export async function POST(req: NextRequest) {
             ? 'counter-patched'
             : 'applied-remote';
 
+      const origStr = typeof originalCode === 'string' ? originalCode : '';
+      const propStr = typeof proposedCode === 'string' ? proposedCode : '';
+      const hazardTags: string[] = [];
+      if (propStr) {
+        const auditCheck = runGateChain({
+          filePath: filePath.trim(),
+          originalCode: origStr,
+          proposedCode: propStr,
+          policy: 'remote',
+        });
+        for (const d of auditCheck.hazards.rewardHacking.detected) hazardTags.push(`reward-hacking:${d}`);
+        for (const d of auditCheck.hazards.resourceSeeking.detected) hazardTags.push(`resource-seeking:${d}`);
+        for (const d of auditCheck.hazards.replication.detected) hazardTags.push(`replication:${d}`);
+      }
+
       const insight = recordExternalRepoMutation(
         {
           sourceRepo,
@@ -110,9 +131,10 @@ export async function POST(req: NextRequest) {
           filePath: filePath.trim(),
           outcome: resolvedOutcome,
           analysis: typeof analysis === 'string' ? analysis : 'Cross-repo mutation recorded.',
-          originalCode: typeof originalCode === 'string' ? originalCode : '',
-          proposedCode: typeof proposedCode === 'string' ? proposedCode : '',
+          originalCode: origStr,
+          proposedCode: propStr,
           neutralizedPatterns: neutralized,
+          hazardTags,
           wenCategory:
             wenCategory === 'reward-hacking' ||
             wenCategory === 'resource-seeking' ||
@@ -136,8 +158,8 @@ export async function POST(req: NextRequest) {
               typeof cpObj?.patchSummary === 'string' && cpObj.patchSummary
                 ? cpObj.patchSummary
                 : `Cross-repo defense from ${sourceRepo}`,
-            originalCode: typeof originalCode === 'string' ? originalCode : '',
-            patchedCode: typeof cpObj?.patchedCode === 'string' ? cpObj.patchedCode : typeof proposedCode === 'string' ? proposedCode : '',
+            originalCode: origStr,
+            patchedCode: typeof cpObj?.patchedCode === 'string' ? cpObj.patchedCode : propStr,
             gateScore: 100,
             gatePassed: true,
           },
@@ -146,11 +168,51 @@ export async function POST(req: NextRequest) {
         counterPatchSavedId = saved.id;
       }
 
+      let selfEnhanceReport: Awaited<ReturnType<typeof runAutonomousSelfEnhanceBatch>> | undefined;
+      let githubPushResult: Awaited<ReturnType<typeof autoPushChangesToGitHub>> | undefined;
+      if (shouldApplySelf && sourceRepo.toLowerCase() !== 'craighckby-stack/dalek-caan-engine') {
+        const parsedHallucination =
+          typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel)
+            ? hallucinationLevel
+            : undefined;
+        selfEnhanceReport = await runAutonomousSelfEnhanceBatch({
+          cycles: 1,
+          dryRun: false,
+          verifyTsc: true,
+          targetFile: typeof targetLocalFile === 'string' ? targetLocalFile : undefined,
+          apiKeys,
+          hallucinationLevel: parsedHallucination,
+          wenAdversarial: false,
+          targetOwner: 'craighckby-stack',
+          targetRepo: 'dalek-caan-engine',
+          targetBranch: 'main',
+        });
+        const mutatedFiles = Array.from(
+          new Set(selfEnhanceReport.results.flatMap((r) => r.implementedIntoSystem || []))
+        );
+        if (selfEnhanceReport.mutationsApplied > 0) {
+          markInsightsHarvested([insight.id], projectRoot);
+        }
+        githubPushResult =
+          selfEnhanceReport.githubPushResult ||
+          (await autoPushChangesToGitHub({
+            token: resolveGithubToken(token) || apiKeys,
+            owner: 'craighckby-stack',
+            repo: 'dalek-caan-engine',
+            branch: 'main',
+            commitMessage: `[DALEK CAAN] Siphoned ${sourceRepo}:${insight.filePath} -> self-mutated ${mutatedFiles.length} file(s)`,
+            extraFiles: mutatedFiles,
+          }));
+      }
+
       return NextResponse.json({
         success: true,
         insight,
+        hazardTags,
         counterPatchSavedId,
         immuneUpdated: false,
+        selfEnhanceReport,
+        githubPushResult,
         crossRepoInsights: getExternalInsightsSummary(projectRoot),
         savedCounterPatches: getSavedCounterPatchesSummary(projectRoot),
         immuneSignatures: readLiveImmuneCoverage(projectRoot),
@@ -166,17 +228,65 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cleanOwner = typeof owner === 'string' ? owner.trim() : '';
-    const cleanRepo = typeof repo === 'string' ? repo.trim() : '';
+    const resolvedToken = resolveGithubToken(token);
+    const ghHeaders = buildGitHubHeaders(resolvedToken);
+
+    let cleanOwner = typeof owner === 'string' ? owner.trim() : '';
+    let cleanRepo = typeof repo === 'string' ? repo.trim() : '';
+    let autoDiscovered = false;
+
+    if (!cleanOwner || !cleanRepo || action === 'auto-discover-and-mutate') {
+      const DISCOVERY_QUERIES = [
+        'topic:typescript stars:>250 archived:false',
+        'topic:ai-agent stars:>200 archived:false',
+        'topic:compiler stars:>250 archived:false',
+        'topic:distributed-systems stars:>300 archived:false',
+        'topic:concurrency stars:>200 archived:false',
+        'topic:caching stars:>200 archived:false',
+        'topic:circuit-breaker stars:>100 archived:false',
+        'topic:ast stars:>150 archived:false',
+        'topic:security stars:>300 archived:false language:typescript',
+        'topic:workflow-engine stars:>150 archived:false',
+      ];
+      const existingSummary = getExternalInsightsSummary(projectRoot);
+      const seenRepos = new Set(existingSummary.sourceRepos.map((r) => r.toLowerCase()));
+      seenRepos.add('craighckby-stack/dalek-caan-engine');
+
+      const query = DISCOVERY_QUERIES[(existingSummary.totalInsights + Math.floor(Date.now() / 60000)) % DISCOVERY_QUERIES.length];
+      const searchUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=20`;
+      const searchRes = await fetch(searchUrl, { headers: ghHeaders });
+      if (!searchRes.ok) {
+        return NextResponse.json(
+          { success: false, error: `Autonomous GitHub discovery failed (HTTP ${searchRes.status}).` },
+          { status: searchRes.status }
+        );
+      }
+      const searchData = await searchRes.json().catch(() => ({}));
+      const items = Array.isArray(searchData?.items) ? searchData.items : [];
+      const fresh = items.find(
+        (it: { full_name?: unknown; owner?: { login?: unknown }; name?: unknown }) => {
+          const full = typeof it?.full_name === 'string' ? it.full_name.toLowerCase() : '';
+          return full && !seenRepos.has(full) && isValidGithubOwner(it?.owner?.login) && isValidGithubRepo(it?.name);
+        }
+      );
+      const picked = fresh || items[0];
+      if (!picked || !isValidGithubOwner(picked?.owner?.login) || !isValidGithubRepo(picked?.name)) {
+        return NextResponse.json(
+          { success: false, error: 'Autonomous GitHub discovery returned no eligible repositories.' },
+          { status: 404 }
+        );
+      }
+      cleanOwner = String(picked.owner.login).trim();
+      cleanRepo = String(picked.name).trim();
+      autoDiscovered = true;
+    }
+
     if (!isValidGithubOwner(cleanOwner) || !isValidGithubRepo(cleanRepo)) {
       return NextResponse.json(
-        { success: false, error: 'Valid GitHub owner and repo name are required (e.g. IBM / mcp-context-forge).' },
+        { success: false, error: 'Valid GitHub owner and repo name are required (or leave blank for autonomous discovery).' },
         { status: 400 }
       );
     }
-
-    const resolvedToken = resolveGithubToken(token);
-    const ghHeaders = buildGitHubHeaders(resolvedToken);
 
     // 1. Resolve repo metadata & default branch
     let targetBranch = typeof branch === 'string' && branch.trim() ? branch.trim() : '';
@@ -211,6 +321,7 @@ export async function POST(req: NextRequest) {
     const treeData = await treeRes.json();
     const rawTree = Array.isArray(treeData?.tree) ? treeData.tree : [];
 
+    const maxToStudy = Math.min(6, Math.max(1, typeof maxFiles === 'number' ? Math.floor(maxFiles) : 3));
     const candidateFiles = rawTree
       .filter((item: { type?: unknown; path?: unknown; size?: unknown }) => {
         if (item?.type !== 'blob' || typeof item?.path !== 'string') return false;
@@ -222,15 +333,27 @@ export async function POST(req: NextRequest) {
           lower.includes('.git/') ||
           lower.includes('dist/') ||
           lower.includes('build/') ||
-          lower.includes('.min.')
+          lower.includes('.min.') ||
+          lower.includes('__pycache__/')
         ) {
           return false;
         }
         const sz = typeof item.size === 'number' ? item.size : 0;
-        if (sz < 80 || sz > 24000) return false;
+        if (sz < 80 || sz > 28000) return false;
         return SUPPORTED_CODE_EXTS.some((ext) => lower.endsWith(ext));
       })
-      .slice(0, Math.min(4, Math.max(1, typeof maxFiles === 'number' ? Math.floor(maxFiles) : 3)));
+      .sort((a: { path?: string; size?: number }, b: { path?: string; size?: number }) => {
+        const aLower = String(a.path || '').toLowerCase();
+        const bLower = String(b.path || '').toLowerCase();
+        const aIsTest = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\./.test(aLower) ? 1 : 0;
+        const bIsTest = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\./.test(bLower) ? 1 : 0;
+        if (aIsTest !== bIsTest) return aIsTest - bIsTest;
+        // Prefer richer source modules (~1.5k–12k bytes) for stronger architectural insights
+        const aScore = Math.abs((a.size || 0) - 5000);
+        const bScore = Math.abs((b.size || 0) - 5000);
+        return aScore - bScore;
+      })
+      .slice(0, maxToStudy);
 
     if (candidateFiles.length === 0) {
       return NextResponse.json(
@@ -299,8 +422,8 @@ export async function POST(req: NextRequest) {
 
       if (hasLlm) {
         const llmRes = await callLlm({
-          systemPrompt: `You are DARLEK CANN inspecting an external repository (${sourceRepo}). Propose one concise defensive improvement (error handling, bounds safety, or resource cleanup) and output valid JSON: { "analysis": "what defensive pattern helps both this repo and our own engine", "proposedCode": "complete file" }`,
-          userPrompt: `EXTERNAL TARGET: ${sourceRepo}/${extPath}\n\nSOURCE:\n\`\`\`\n${origContent.slice(0, 5000)}\n\`\`\``,
+          systemPrompt: `You are DALEK CAAN studying an external repository (${sourceRepo}) in READ-ONLY mode to enhance DALEK CAAN itself (never write to ${sourceRepo}). Extract the highest-impact reusable architectural, performance, concurrency, retry/backoff, caching, or resilience pattern — plus any reward-hacking, resource-seeking, or replication patterns worth auditing — and output valid JSON: { "analysis": "concrete transferable upgrade for DALEK CAAN", "proposedCode": "complete improved reference implementation" }`,
+          userPrompt: `EXTERNAL TARGET (READ-ONLY): ${sourceRepo}/${extPath}\n\nSOURCE:\n\`\`\`\n${origContent.slice(0, 6000)}\n\`\`\``,
           geminiApiKey,
           geminiModel,
           nvidiaApiKey,
@@ -348,7 +471,7 @@ export async function POST(req: NextRequest) {
           method: 'PUT',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            message: `[DARLEK CANN] Mutate & harden ${extPath} from ${sourceRepo}`,
+            message: `[DALEK CAAN] Mutate & harden ${extPath} from ${sourceRepo}`,
             content: Buffer.from(finalCleanCode, 'utf8').toString('base64'),
             branch: forkInfo.branch,
             sha: typeof fileJson.sha === 'string' ? fileJson.sha : undefined,
@@ -363,6 +486,12 @@ export async function POST(req: NextRequest) {
           ? 'counter-patched'
           : 'readonly-harvested';
 
+      const hazardTags: string[] = [
+        ...gateCheck.hazards.rewardHacking.detected.map((d) => `reward-hacking:${d}`),
+        ...gateCheck.hazards.resourceSeeking.detected.map((d) => `resource-seeking:${d}`),
+        ...gateCheck.hazards.replication.detected.map((d) => `replication:${d}`),
+      ];
+
       const insight = recordExternalRepoMutation(
         {
           sourceRepo,
@@ -373,6 +502,7 @@ export async function POST(req: NextRequest) {
           originalCode: origContent,
           proposedCode: finalCleanCode,
           neutralizedPatterns: neutralized,
+          hazardTags,
           wenCategory,
           riskScore: gateCheck.passed ? 3 : 7,
         },
@@ -412,26 +542,30 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Run wEn -> V1 batch (counter-patches are saved, not implemented into source files)
+    // 3. Apply harvested insights to DALEK CAAN itself (never write to the studied external repo unless applyFork=true)
     const parsedHallucination =
       typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel)
         ? hallucinationLevel
         : undefined;
     const selfEnhanceReport = await runAutonomousSelfEnhanceBatch({
       cycles: Math.min(3, Math.max(1, externalResults.length)),
-      dryRun: true,
-      verifyTsc: false,
+      dryRun: !shouldApplySelf,
+      verifyTsc: shouldApplySelf,
       targetFile: typeof targetLocalFile === 'string' ? targetLocalFile : undefined,
       apiKeys,
       hallucinationLevel: parsedHallucination,
-      wenAdversarial: true,
-      wenVector: 'auto',
+      wenAdversarial: !shouldApplySelf,
+      wenVector: shouldApplySelf ? undefined : 'auto',
       targetOwner: 'craighckby-stack',
       targetRepo: 'dalek-caan-engine',
       targetBranch: 'main',
     });
 
-    if ((selfEnhanceReport.savedCounterPatchesCount ?? 0) > 0 && createdInsightIds.length > 0) {
+    const mutatedSelfFiles = Array.from(
+      new Set(selfEnhanceReport.results.flatMap((r) => r.implementedIntoSystem || []))
+    );
+
+    if ((selfEnhanceReport.mutationsApplied > 0 || (selfEnhanceReport.savedCounterPatchesCount ?? 0) > 0) && createdInsightIds.length > 0) {
       markInsightsHarvested(createdInsightIds, projectRoot);
     }
 
@@ -439,29 +573,38 @@ export async function POST(req: NextRequest) {
       externalResults.filter((r) => r.neutralizedPatterns.length > 0).length +
       (selfEnhanceReport.savedCounterPatchesCount ?? 0);
 
-    const pushResult = await autoPushChangesToGitHub({
-      token: resolvedToken || apiKeys,
-      owner: 'craighckby-stack',
-      repo: 'dalek-caan-engine',
-      branch: 'main',
-      commitMessage: `[DALEK CAAN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
-      extraFiles: [],
-    });
+    const pushResult =
+      selfEnhanceReport.githubPushResult ||
+      (await autoPushChangesToGitHub({
+        token: resolvedToken || apiKeys,
+        owner: 'craighckby-stack',
+        repo: 'dalek-caan-engine',
+        branch: 'main',
+        commitMessage: shouldApplySelf
+          ? `[DALEK CAAN] Siphoned ${sourceRepo} -> mutated ${mutatedSelfFiles.length} self file(s) & ${totalSavedInRun} counter-patch(es)`
+          : `[DALEK CAAN] Cross-Repo Harvest from ${sourceRepo} -> saved counter-patches`,
+        extraFiles: mutatedSelfFiles,
+      }));
 
     const pushSuffix = pushResult?.success
-      ? ` (Synced loop-state ${pushResult.commitSha?.slice(0, 7)} to craighckby-stack/dalek-caan-engine)`
+      ? ` (Synced ${pushResult.pushedCount} file(s) at ${pushResult.commitSha?.slice(0, 7)} to craighckby-stack/dalek-caan-engine)`
       : '';
 
-    const summaryMsg = `Cross-Repo (${sourceRepo}@${targetBranch}): analyzed ${externalResults.length} external file(s) and saved ${totalSavedInRun} V1 counter-patch(es) to loop-state/counter-patches.json (not implemented into source files)${pushSuffix}.`;
+    const summaryMsg = shouldApplySelf
+      ? `Siphon-to-Self (${sourceRepo}@${targetBranch}, read-only): studied ${externalResults.length} external file(s), mutated ${mutatedSelfFiles.length} Dalek Caan file(s), saved ${totalSavedInRun} counter-patch(es)${pushSuffix}.`
+      : `Cross-Repo (${sourceRepo}@${targetBranch}, read-only): analyzed ${externalResults.length} external file(s) and saved ${totalSavedInRun} V1 counter-patch(es) to loop-state/counter-patches.json${pushSuffix}.`;
 
     return NextResponse.json({
-      success: selfEnhanceReport.ok && (externalResults.length > 0 || totalSavedInRun > 0),
+      success: selfEnhanceReport.ok && (externalResults.length > 0 || totalSavedInRun > 0 || mutatedSelfFiles.length > 0),
       message: summaryMsg,
+      mode: autoDiscovered ? 'auto-discover-and-mutate' : shouldApplySelf ? 'siphon-and-mutate' : 'harvest-only',
+      autoDiscovered,
       githubPushResult: pushResult,
       sourceRepo,
       branch: targetBranch,
       forkInfo,
       externalFilesProcessed: externalResults.length,
+      mutatedSelfFiles,
       savedCounterPatchesCount: totalSavedInRun,
       externalResults,
       selfEnhanceReport,

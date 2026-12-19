@@ -133,12 +133,23 @@ export async function POST(req: NextRequest) {
       repo: string;
       branch: string;
     };
-    const bodyData = body as GithubPushEnhancementBody;
+    const bodyData = body as Partial<GithubPushEnhancementBody>;
     const { owner, repo, branch } = bodyData;
 
     const resolvedToken = resolveGithubToken(bodyData.token);
     if (!resolvedToken) {
       return NextResponse.json({ error: 'Token resolution failed or invalid' }, { status: 401 });
+    }
+
+    if (
+      typeof owner !== 'string' || !owner.trim() ||
+      typeof repo !== 'string' || !repo.trim() ||
+      typeof branch !== 'string' || !branch.trim()
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid or missing parameter(s): owner, repo, and branch are required non-empty strings.' },
+        { status: 400 }
+      );
     }
 
     const issues = describeGithubValidationIssues({
@@ -149,9 +160,9 @@ export async function POST(req: NextRequest) {
     });
 
     const cleanToken = resolvedToken.trim();
-    const rawOwner = String(owner).trim();
-    const rawRepo = String(repo).trim();
-    const rawBranch = String(branch).trim();
+    const rawOwner = owner.trim();
+    const rawRepo = repo.trim();
+    const rawBranch = branch.trim();
     const cleanOwner = encodeURIComponent(rawOwner);
     const cleanRepo = encodeURIComponent(rawRepo);
     const encodedBranch = encodeBranchRef(rawBranch);
@@ -170,6 +181,14 @@ export async function POST(req: NextRequest) {
     };
 
     const verifyRepoRes = await fetch(`https://api.github.com/repos/${cleanOwner}/${cleanRepo}`, { headers });
+
+    if (!verifyRepoRes.ok && verifyRepoRes.status !== 404) {
+      const verifyErr = await verifyRepoRes.text().catch(() => verifyRepoRes.statusText);
+      return NextResponse.json(
+        { error: `GitHub API error verifying repository ${rawOwner}/${rawRepo}: ${verifyErr}` },
+        { status: verifyRepoRes.status }
+      );
+    }
 
     if (verifyRepoRes.status === 404) {
       const createRes = await fetch('https://api.github.com/user/repos', {
@@ -249,8 +268,8 @@ if (refRes.ok) {
     const pushDetails: Array<{ file: string; success: boolean; error?: string }> = [];
 
     for (const filePath of ENHANCEMENT_FILES) {
-      const localPath = join(projectRoot, filePath);
-      if (!existsSync(localPath)) {
+      const localPath = join(/*turbopackIgnore: true*/ projectRoot, filePath);
+      if (!existsSync(/*turbopackIgnore: true*/ localPath)) {
         pushDetails.push({ file: filePath, success: false, error: 'File not found locally' });
         continue;
       }

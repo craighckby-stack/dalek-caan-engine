@@ -37,25 +37,44 @@ export default function MutationHistoryPanel({ sessionId, refreshTrigger }: Muta
     let cancelled = false;
     const controller = new AbortController();
     const signal = controller.signal;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    fetch('/api/brain', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'get-mutation-history', sessionId, limit: 20 }),
-      signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (!cancelled && data?.success && Array.isArray(data.mutations)) setMutations(data.mutations);
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError' && !cancelled) console.error("Fetch error:", error);
-      });
+    const loadHistory = async (attempt: number) => {
+      try {
+        const res = await fetch('/api/brain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get-mutation-history', sessionId, limit: 20 }),
+          signal,
+        });
+        if (!res.ok) {
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < 2 && !cancelled) {
+            retryTimer = setTimeout(() => {
+              void loadHistory(attempt + 1);
+            }, 1200 * (attempt + 1));
+            return;
+          }
+          if (res.status === 502 || res.status === 503 || res.status === 504) return;
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.success && Array.isArray(data.mutations)) {
+          setMutations(data.mutations);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name !== 'AbortError' && !cancelled) {
+          console.error('Fetch error:', error);
+        }
+      }
+    };
 
-    return () => { cancelled = true; controller.abort(); };
+    void loadHistory(0);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      controller.abort();
+    };
   }, [sessionId, refreshTrigger]);
 
   if (!sessionId) return <div className="dalek-panel p-4 text-sm text-center">Loading session ID...</div>;

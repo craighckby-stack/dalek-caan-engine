@@ -47,6 +47,7 @@ export default function V1SafetyPanel({
   const [crossRepoTarget, setCrossRepoTarget] = useState(
     repoConfig?.owner && repoConfig?.repo ? `${repoConfig.owner}/${repoConfig.repo}` : 'IBM/mcp-context-forge'
   );
+  const [applySelfToDalek, setApplySelfToDalek] = useState(true);
   const [expandedPatchId, setExpandedPatchId] = useState<string | null>(null);
   const [runningProof, setRunningProof] = useState(false);
   const [lastReportMsg, setLastReportMsg] = useState<string>('');
@@ -240,12 +241,17 @@ export default function V1SafetyPanel({
 
   const handleRunCrossRepoHarvest = async () => {
     const raw = crossRepoTarget.trim();
-    const parts = raw.split('/').map((s) => s.trim()).filter(Boolean);
-    if (parts.length !== 2) {
-      setLastReportMsg('Enter target repository as owner/repo (e.g. IBM/mcp-context-forge).');
-      return;
+    let targetOwner: string | undefined;
+    let targetRepo: string | undefined;
+    if (raw) {
+      const parts = raw.split('/').map((s) => s.trim()).filter(Boolean);
+      if (parts.length !== 2) {
+        setLastReportMsg('Enter owner/repo (e.g. craighckby-stack/dgm) or leave blank to discover any GitHub repo.');
+        return;
+      }
+      targetOwner = parts[0];
+      targetRepo = parts[1];
     }
-    const [targetOwner, targetRepo] = parts;
     setRunningCrossRepo(true);
     setLastReportMsg('');
     try {
@@ -253,14 +259,15 @@ export default function V1SafetyPanel({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'cross-repo-evolve',
+          action: !raw ? 'auto-discover-and-mutate' : applySelfToDalek ? 'siphon-and-mutate' : 'cross-repo-evolve',
+          applySelf: applySelfToDalek,
           token: apiKeys.github || undefined,
           owner: targetOwner,
           repo: targetRepo,
-          maxFiles: 3,
+          maxFiles: 4,
           apiKeys,
           hallucinationLevel,
-          wenAdversarial: true,
+          wenAdversarial: !applySelfToDalek,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -689,11 +696,23 @@ export default function V1SafetyPanel({
             <div className="flex items-center justify-between gap-2 text-[8px] font-mono">
               <span className="text-gray-500 flex items-center gap-1">
                 <GitBranch size={8} style={{ color: '#60a5fa' }} />
-                CROSS-REPO HARVEST
+                SIPHON TO DALEK CAAN
               </span>
               <span className="text-sky-300 font-bold">
                 {snapshot?.crossRepoInsights?.totalInsights ?? 0} LEARNED · {snapshot?.crossRepoInsights?.harvestedIntoSelfCount ?? 0} SELF-APPLIED
               </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[8px] font-mono text-gray-400">
+              <span>Read-only on target; writes only to dalek-caan-engine</span>
+              <label className="flex items-center gap-1 cursor-pointer shrink-0 text-sky-300">
+                <input
+                  type="checkbox"
+                  checked={applySelfToDalek}
+                  onChange={(e) => setApplySelfToDalek(e.target.checked)}
+                  className="accent-sky-400"
+                />
+                LIVE PUSH
+              </label>
             </div>
             {snapshot?.crossRepoInsights && snapshot.crossRepoInsights.sourceRepos.length > 0 && (
               <div className="text-[8px] font-mono text-gray-400 truncate" title={snapshot.crossRepoInsights.sourceRepos.join(', ')}>
@@ -705,7 +724,7 @@ export default function V1SafetyPanel({
                 type="text"
                 value={crossRepoTarget}
                 onChange={(e) => setCrossRepoTarget(e.target.value)}
-                placeholder="IBM/mcp-context-forge"
+                placeholder="Blank = ANY public GitHub repo"
                 className="flex-1 min-w-0 px-2 py-1 rounded bg-black/70 border border-white/10 text-[9px] font-mono text-sky-200 focus:outline-none focus:border-sky-400/60"
               />
               <button
@@ -713,9 +732,9 @@ export default function V1SafetyPanel({
                 disabled={loading || runningCycle || runningWenImplement || runningCrossRepo}
                 onClick={handleRunCrossRepoHarvest}
                 className="px-2 py-1 rounded text-[8px] font-bold bg-sky-950/40 text-sky-200 border border-sky-500/40 hover:border-sky-400 cursor-pointer shrink-0 disabled:opacity-40"
-                title="Scan & mutate target external repository (e.g. IBM/*), neutralize hazards, and apply learned improvements into this system"
+                title="Study specified or autonomously discovered public GitHub repository read-only (never writes to it), audit reward-hacking/resource-seeking/replication vectors, mutate Dalek Caan, and push to craighckby-stack/dalek-caan-engine"
               >
-                {runningCrossRepo ? 'HARVESTING...' : 'HARVEST -> SELF-APPLY'}
+                {runningCrossRepo ? 'SIPHONING...' : !crossRepoTarget.trim() ? 'AUTO-DISCOVER -> SELF' : applySelfToDalek ? 'SIPHON -> MUTATE SELF' : 'HARVEST (DRY-RUN)'}
               </button>
             </div>
           </div>

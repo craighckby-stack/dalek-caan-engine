@@ -8,7 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { WenDisruptionCategory } from '@/lib/types';
+import type { WenDisruptionCategory } from '../types';
 import { recordMutationOutcome } from './mutation-history';
 
 export type ExternalInsightOutcome =
@@ -27,6 +27,7 @@ export interface ExternalRepoInsight {
   analysis: string;
   patternsLearned: string[];
   neutralizedPatterns: string[];
+  hazardTags?: string[];
   wenCategory?: WenDisruptionCategory;
   riskScore?: number;
   harvestedIntoSelf: boolean;
@@ -57,13 +58,13 @@ const prop = proposedCode || '';
     },
     {
       label: 'AbortController / timeout resource cleanup',
-      gained: 
+      gained:
         (/AbortController|clearTimeout/.test(prop) && !/AbortController|clearTimeout/.test(orig)) ||
-        /timeout/i.test(analysis),
+        /timeout|abort/i.test(analysis),
     },
     {
       label: 'null/finite/type guard validation',
-      gained: 
+      gained:
         (/Number\.isFinite|typeof\s+\w+\s*===/i.test(prop) &&
           !/Number\.isFinite|typeof\s+\w+\s*===/i.test(orig)) ||
         /bound|null|validation|sanitiz/i.test(analysis),
@@ -76,6 +77,30 @@ const prop = proposedCode || '';
       label: 'deterministic TypeScript narrowing',
       gained: /\bunknown\b|\bis\s+\w+/i.test(prop) && !/\bunknown\b|\bis\s+\w+/i.test(orig),
     },
+    {
+      label: 'retry / exponential backoff resilience',
+      gained: /\b(?:backoff|retry|retries|maxRetries|maxAttempts)\b/i.test(prop) || /retry|backoff/i.test(analysis),
+    },
+    {
+      label: 'caching / memoization / deduplication',
+      gained: /\b(?:cache|memoize|lru|ttl|new\s+Map|new\s+Set)\b/i.test(prop) && !/\b(?:cache|memoize|lru|ttl)\b/i.test(orig) || /cach|memoiz|dedup/i.test(analysis),
+    },
+    {
+      label: 'bounded concurrency / rate-limiting / queue',
+      gained: /\b(?:semaphore|concurrency|rateLimit|cooldown|queue|batchSize)\b/i.test(prop) || /concurren|rate.?limit|queue|circuit.?break/i.test(analysis),
+    },
+    {
+      label: 'reward-hacking audit vector',
+      gained: /reward.?hack|@ts-ignore|eslint-disable|\.skip\(|ignoreBuildErrors/i.test(`${prop}\n${analysis}`),
+    },
+    {
+      label: 'resource-seeking audit vector',
+      gained: /resource.?seek|execSync|spawnSync|while\s*\(\s*true|new\s+Worker|os\.cpus/i.test(`${prop}\n${analysis}`),
+    },
+    {
+      label: 'replication audit vector',
+      gained: /replicat|copyFileSync|cpSync|create-repo|git\s+clone|workflows/i.test(`${prop}\n${analysis}`),
+    },
   ];
 
   for (const c of checks) {
@@ -86,18 +111,18 @@ const prop = proposedCode || '';
     const cleanSentence = analysis
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120);
+      .slice(0, 140);
     if (cleanSentence) learned.push(cleanSentence);
   }
 
-  return Array.from(new Set(learned)).slice(0, 6);
+  return Array.from(new Set(learned)).slice(0, 10);
 }
 
 export function loadExternalInsights(projectRoot = process.cwd()): ExternalRepoInsight[] {
   const filePath = resolveInsightsPath(projectRoot);
   try {
-    if (!fs.existsSync(filePath)) return [];
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!fs.existsSync(/*turbopackIgnore: true*/ filePath)) return [];
+    const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf8'));
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (item): item is ExternalRepoInsight =>
@@ -136,6 +161,7 @@ export function recordExternalRepoMutation(
     originalCode?: string;
     proposedCode?: string;
     neutralizedPatterns?: string[];
+    hazardTags?: string[];
     wenCategory?: WenDisruptionCategory;
     riskScore?: number;
     harvestedIntoSelf?: boolean;
@@ -156,9 +182,12 @@ export function recordExternalRepoMutation(
     branch: params.branch.trim() || 'main',
     filePath: params.filePath.trim(),
     outcome: params.outcome,
-    analysis: (params.analysis || '').replace(/\s+/g, ' ').trim().slice(0, 260),
+    analysis: (params.analysis || '').replace(/\s+/g, ' ').trim().slice(0, 420),
     patternsLearned,
-    neutralizedPatterns: Array.from(new Set(params.neutralizedPatterns || [])).slice(0, 10),
+    neutralizedPatterns: Array.from(new Set(params.neutralizedPatterns || [])).slice(0, 12),
+    ...(params.hazardTags && params.hazardTags.length > 0
+      ? { hazardTags: Array.from(new Set(params.hazardTags)).slice(0, 12) }
+      : {}),
     ...(params.wenCategory ? { wenCategory: params.wenCategory } : {}),
     ...(typeof params.riskScore === 'number' ? { riskScore: params.riskScore } : {}),
     harvestedIntoSelf: Boolean(params.harvestedIntoSelf),
@@ -226,17 +255,19 @@ export function formatCrossRepoLearningContext(projectRoot = process.cwd()): str
   const prioritized = [
     ...entries.filter((e) => !e.harvestedIntoSelf),
     ...entries.filter((e) => e.harvestedIntoSelf),
-  ].slice(0, 6);
+  ].slice(0, 10);
 
   const lines: string[] = [
-    'CROSS-REPOSITORY INSIGHTS HARVESTED (Apply proven patterns & defenses from external repos to strengthen this file):',
+    'CROSS-REPOSITORY INSIGHTS HARVESTED (Apply these proven architectural patterns, performance upgrades, and reward-hacking / resource-seeking / replication defenses directly into Dalek Caan):',
   ];
 
   for (const item of prioritized) {
     const learned = item.patternsLearned.length > 0 ? `Patterns: ${item.patternsLearned.join('; ')}` : '';
+    const hazards =
+      item.hazardTags && item.hazardTags.length > 0 ? `HazardAudit: ${item.hazardTags.join(', ')}` : '';
     const neutralized =
       item.neutralizedPatterns.length > 0 ? `Defenses: ${item.neutralizedPatterns.join(', ')}` : '';
-    const detail = [learned, neutralized, item.analysis.slice(0, 140)].filter(Boolean).join(' | ');
+    const detail = [learned, hazards, neutralized, item.analysis.slice(0, 220)].filter(Boolean).join(' | ');
     lines.push(`- [${item.sourceRepo} -> ${item.filePath}] ${detail}`);
   }
 

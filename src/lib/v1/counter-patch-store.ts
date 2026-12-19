@@ -42,10 +42,10 @@ function truncateCode(code: string): string {
  */
 export function loadSavedCounterPatches(projectRoot: string = process.cwd()): SavedCounterPatchRecord[] {
   const storePath = getStorePath(projectRoot);
-  if (!fs.existsSync(storePath)) return [];
+  if (!fs.existsSync(/*turbopackIgnore: true*/ storePath)) return [];
 
   try {
-    const data = fs.readFileSync(storePath, 'utf8');
+    const data = fs.readFileSync(/*turbopackIgnore: true*/ storePath, 'utf8');
     const parsed: { patches?: SavedCounterPatchRecord[], version?: number, totalSaved?: number } = JSON.parse(data);
 
     // Ensure patches exist in the structured payload; if not, return empty array for clean state.

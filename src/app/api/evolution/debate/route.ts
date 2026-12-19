@@ -191,7 +191,7 @@ export async function POST(req: NextRequest) {
 
       if (r === 1) {
         currentVotes = await runWithConcurrency(selectedPersonas, 5, async (agent): Promise<AgentVote> => {
-          const userPrompt = `MUTATION UNDER REVIEW:\n${diffSummary}${readmeContext}${appliedMutationsContext}\n\nREPOSITORY STRUCTURE:\n${fileTreeSummary}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nEvaluate this mutation from your perspective as ${agent.name}. ${agent.bias}.\n\nIf you believe the file should be moved to a different folder, a new file/folder should be created, or the changes should be pushed to a new branch to better organize the codebase, you MUST specify a JSON object for "structuralProposal" with {"newPath": "path/to/file.ext", "type": "move" or "create", "branch": "optional-new-branch-name"}. Propose structural/folder/branch improvements if they enhance logical separation or match the repo's instructions. Otherwise omit "structuralProposal".\n\nRespond ONLY in this exact JSON format (no markdown fences, no other text):\n{"vote": "approve" | "reject" | "abstain", "confidence": <0-100>, "reasoning": "One sentence explaining your vote", "structuralProposal": {"newPath": "...", "type": "move|create", "branch": "..."}}`;
+          const userPrompt = `MUTATION UNDER REVIEW:\n${diffSummary}${readmeContext}${appliedMutationsContext}\n\nREPOSITORY STRUCTURE:\n${fileTreeSummary}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nEvaluate this mutation strictly in-place for "${filePath}" on the current branch from your perspective as ${agent.name}. ${agent.bias}.\n\nSTRICT PATH LOCK: Do NOT propose moving files, creating new files, inventing folders, or creating new branches.\n\nRespond ONLY in this exact JSON format (no markdown fences, no other text):\n{"vote": "approve" | "reject" | "abstain", "confidence": <0-100>, "reasoning": "One sentence explaining your vote"}`;
 
           const genesisDirective = genesisMode
             ? `\nTHIS IS AN ARCHITECTURAL GENESIS CYCLE. Your ONLY focus is verifying the existence and quality of the JSDoc architectural header at the top of the file. You MUST APPROVE immediately if a good header is present, regardless of code structure.`
@@ -394,18 +394,21 @@ export async function POST(req: NextRequest) {
     }
 
     let structuralProposal: StructuralProposal | null = null;
+    const allowStructuralRedirect = (body as { allowStructuralRedirect?: unknown }).allowStructuralRedirect === true;
     const canonicalCurrentPath = sanitizeRepoFilePath(filePath);
-    for (const v of votes.filter((v) => v.vote === 'approve')) {
-      if (v.structuralProposal?.newPath) {
-        const sanitizedNewPath = sanitizeRepoFilePath(v.structuralProposal.newPath);
-        const branchName = typeof v.structuralProposal.branch === 'string' ? v.structuralProposal.branch.trim() : '';
-        if (sanitizedNewPath && (sanitizedNewPath !== canonicalCurrentPath || branchName.length > 0)) {
-          structuralProposal = {
-            ...v.structuralProposal,
-            newPath: sanitizedNewPath,
-            branch: branchName || undefined,
-          };
-          break;
+    if (allowStructuralRedirect) {
+      for (const v of votes.filter((v) => v.vote === 'approve')) {
+        if (v.structuralProposal?.newPath) {
+          const sanitizedNewPath = sanitizeRepoFilePath(v.structuralProposal.newPath);
+          const branchName = typeof v.structuralProposal.branch === 'string' ? v.structuralProposal.branch.trim() : '';
+          if (sanitizedNewPath && (sanitizedNewPath !== canonicalCurrentPath || branchName.length > 0)) {
+            structuralProposal = {
+              ...v.structuralProposal,
+              newPath: sanitizedNewPath,
+              branch: branchName || undefined,
+            };
+            break;
+          }
         }
       }
     }

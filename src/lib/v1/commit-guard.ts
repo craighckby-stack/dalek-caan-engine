@@ -14,6 +14,7 @@ export interface CommitGuardInput {
   filePath: string;
   content: string;
   originalContent?: string;
+  requireExisting?: boolean;
 }
 
 export interface CommitGuardResult {
@@ -61,6 +62,11 @@ export function validateCommitPayload(input: CommitGuardInput): CommitGuardResul
   }
 
   const hasBaseline = typeof input.originalContent === 'string' && input.originalContent.length > 0;
+  if (input.requireExisting && !hasBaseline) {
+    reasons.push(
+      `Strict path lock blocked "${sanitizedPath}": baseline originalContent is required when editing existing files.`
+    );
+  }
   const baseline = hasBaseline ? input.originalContent! : '';
 
   const structCheck = validateStructure(sanitizedPath, baseline, input.content);

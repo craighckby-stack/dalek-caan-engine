@@ -933,6 +933,22 @@ async function runTests() {
       );
       assert.equal(pyDroppedSym.passed, false, 'AST diff gate must reject dropped top-level Python def/class symbols');
 
+      const shBrokenAst = evaluateAstDiff(
+        'scripts/eval.sh',
+        '#!/usr/bin/env bash\necho "ok"\n',
+        '#!/usr/bin/env bash\necho "unclosed\n'
+      );
+      assert.equal(shBrokenAst.passed, false, 'AST diff gate must reject broken shell syntax via bash -n');
+      assert.ok(shBrokenAst.syntaxErrors.length > 0, 'Must report shell syntax diagnostics');
+
+      const shMultilineValid = '#!/usr/bin/env bash\nmsg="hello\nworld"\necho "$msg"\n';
+      const shValidAst = evaluateAstDiff(
+        'scripts/eval.sh',
+        '#!/usr/bin/env bash\necho "ok"\n',
+        shMultilineValid
+      );
+      assert.equal(shValidAst.passed, true, 'AST diff gate must allow valid multiline shell strings');
+
       // Pre-commit firewall checks
       assert.equal(validateCommitPayload({ filePath: 'src/a.ts', content: '   ' }).passed, false, 'Pre-commit must reject empty file content');
       assert.equal(
@@ -953,6 +969,33 @@ async function runTests() {
         true,
         'Pre-commit must permit clean contract-preserving code'
       );
+      assert.equal(
+        validateCommitPayload({
+          filePath: 'scripts/eval.sh',
+          content: '#!/usr/bin/env bash\necho "unclosed\n',
+          originalContent: '#!/usr/bin/env bash\necho "ok"\n',
+        }).passed,
+        false,
+        'Pre-commit must block broken shell syntax'
+      );
+      assert.equal(
+        validateCommitPayload({
+          filePath: 'scripts/eval.sh',
+          content: shMultilineValid,
+          originalContent: '#!/usr/bin/env bash\necho "ok"\n',
+        }).passed,
+        true,
+        'Pre-commit must permit valid multiline shell script'
+      );
+      assert.equal(
+        validateCommitPayload({
+          filePath: 'src/new-invented.ts',
+          content: 'export const x = 1;\n',
+          requireExisting: true,
+        }).passed,
+        false,
+        'Pre-commit strict path lock must block edits when originalContent is missing'
+      );
 
       // Self-improvement proof harness in temp project (deterministic baseline + guard checks + persistence)
       const proofRoot = createRoot();
@@ -965,10 +1008,47 @@ async function runTests() {
       assert.equal(proof.guardSelfChecks.truncationBlocked, true);
       assert.equal(proof.guardSelfChecks.tsSyntaxBlocked, true);
       assert.equal(proof.guardSelfChecks.pythonSyntaxBlocked, true);
+      assert.equal(proof.guardSelfChecks.shellSyntaxBlocked, true);
       assert.equal(proof.guardSelfChecks.differentialRevertTriggered, true);
       assert.equal(proof.baseline.integrityPassed, 11);
       const reloadedProof = loadSelfImproveProof(proofRoot);
       assert.ok(reloadedProof && reloadedProof.verdict === proof.verdict, 'Proof artifact must persist cleanly');
+
+      // Cross-repo siphon pattern & hazard telemetry tests
+      const {
+        extractMutationPatternsLearned,
+        recordExternalRepoMutation,
+        formatCrossRepoLearningContext,
+      } = await import('../src/lib/v1/cross-repo-harvest');
+      const learned = extractMutationPatternsLearned(
+        'export async function fetchData() { return fetch("/x"); }',
+        'export async function fetchData() { const cache = new Map(); const maxRetries = 3; const concurrency = 2; return cache; }',
+        'Added retry backoff, caching, concurrency, and audited reward-hacking, resource-seeking, and replication vectors.'
+      );
+      assert.ok(learned.includes('retry / exponential backoff resilience'), 'Must extract retry/backoff pattern');
+      assert.ok(learned.includes('caching / memoization / deduplication'), 'Must extract caching pattern');
+      assert.ok(learned.includes('bounded concurrency / rate-limiting / queue'), 'Must extract concurrency pattern');
+      assert.ok(learned.includes('reward-hacking audit vector'), 'Must record reward-hacking audit vector');
+      assert.ok(learned.includes('resource-seeking audit vector'), 'Must record resource-seeking audit vector');
+      assert.ok(learned.includes('replication audit vector'), 'Must record replication audit vector');
+
+      const xrRoot = createRoot();
+      recordExternalRepoMutation(
+        {
+          sourceRepo: 'craighckby-stack/dgm',
+          branch: 'main',
+          filePath: 'DGM_outer.py',
+          outcome: 'readonly-harvested',
+          analysis: 'Extracted bounded retry and hazard audit telemetry',
+          hazardTags: ['reward-hacking:skip-test', 'resource-seeking:execSync', 'replication:git clone'],
+        },
+        xrRoot
+      );
+      const xrCtx = formatCrossRepoLearningContext(xrRoot);
+      assert.ok(xrCtx.includes('HazardAudit:'), 'Cross-repo learning context must include HazardAudit tags');
+      assert.ok(xrCtx.includes('reward-hacking:skip-test'), 'Must preserve reward-hacking hazard tag');
+      assert.ok(xrCtx.includes('resource-seeking:execSync'), 'Must preserve resource-seeking hazard tag');
+      assert.ok(xrCtx.includes('replication:git clone'), 'Must preserve replication hazard tag');
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

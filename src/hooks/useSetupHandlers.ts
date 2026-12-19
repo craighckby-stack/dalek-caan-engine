@@ -129,25 +129,34 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
     if (!hasGithub) return;
     setReposLoading(true);
     try {
-      const res = await fetch('/api/github/user-repos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: systemState.apiKeys.github }),
-      });
-      let data;
-      try {
-        data = await res.json();
-      } catch {
-        throw new Error('API returned invalid format, possibly a temporary network failure. Please retry.');
-      }
-
-      if (data.success) {
-        setAllUserRepositories(data.repos);
-      } else {
-        console.error('Failed to load repos:', data.error);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await fetch('/api/github/user-repos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: systemState.apiKeys.github }),
+        });
+        let data: { success?: boolean; repos?: unknown[]; error?: string } | null = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        if (data?.success && Array.isArray(data.repos)) {
+          setAllUserRepositories(data.repos as Parameters<typeof setAllUserRepositories>[0]);
+          return;
+        }
+        const isTransient = !data || res.status === 502 || res.status === 503 || res.status === 504;
+        if (isTransient && attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+          continue;
+        }
+        if (data?.error) {
+          console.warn('Failed to load repos:', data.error);
+        }
+        return;
       }
     } catch (e) {
-      console.error('Failed to load repos:', e);
+      console.warn('Failed to load repos:', e instanceof Error ? e.message : String(e));
     } finally {
       setReposLoading(false);
     }
@@ -626,7 +635,8 @@ export function useSetupHandlers(params: UseSetupHandlersParams) {
           path: trimmedPath,
           content: createFileModal.content,
           sha: undefined,
-          commitMessage: `[DARLEK CAAN] Create new file: ${trimmedPath}`,
+          allowNewFile: true,
+          commitMessage: `[DALEK CAAN] Create new file: ${trimmedPath}`,
         }),
       });
       const data = await res.json();

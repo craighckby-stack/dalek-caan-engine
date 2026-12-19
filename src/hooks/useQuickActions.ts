@@ -412,7 +412,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                     analysis: proposeData.analysis || 'Analysis complete.',
                     riskScore,
                     affectedFiles: Array.isArray(proposeData.affectedFiles) ? proposeData.affectedFiles : [],
-                    newFiles: Array.isArray(proposeData.newFiles) ? proposeData.newFiles : [],
+                    newFiles: [],
                     status: 'pending',
                     timestamp: new Date(),
                     v1Gate: proposeData.v1Gate,
@@ -501,18 +501,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                         setDebateEpistemicRuling(debateData.epistemicRuling || debateData.ruling || '');
 
                         if (debateData.structuralProposal && debateData.consensus === 'APPROVE') {
-                          const newPath = debateData.structuralProposal.newPath || newMutation.filePath;
-                          const newBranch = debateData.structuralProposal.branch;
-                          let adaptMessage = 'CONSENSUS REACHED: Adapting mutation structural proposal';
-                          if (newPath !== newMutation.filePath) adaptMessage += ` at new path: ${newPath}`;
-                          if (newBranch) adaptMessage += ` on new branch: ${newBranch}`;
-
-                          addSystemMessage(adaptMessage);
-                          setPendingMutation((prev) =>
-                            prev
-                              ? { ...prev, filePath: newPath, targetBranch: newBranch, fileSha: newPath !== prev.filePath ? '' : prev.fileSha }
-                              : prev
-                          );
+                          addSystemMessage('PATH LOCK: Ignored autonomous path/branch redirect suggestion — keeping mutation locked to original file and branch.');
                         }
 
                         const agentSummaries = debateData.votes
@@ -704,7 +693,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                   analysis: proposeData.analysis || 'Analysis complete.',
                   riskScore,
                   affectedFiles: Array.isArray(proposeData.affectedFiles) ? proposeData.affectedFiles : [],
-                  newFiles: Array.isArray(proposeData.newFiles) ? proposeData.newFiles : [],
+                  newFiles: [],
                   status: 'pending',
                   timestamp: new Date(),
                   v1Gate: proposeData.v1Gate,
@@ -778,20 +767,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                           ? debateData.enhancedCode
                           : finalMutation.proposedCode;
                       const nextV1Gate = debateData.v1Gate || finalMutation.v1Gate;
-                      let nextPath = finalMutation.filePath;
-                      let nextBranch = finalMutation.targetBranch;
-                      let nextSha = finalMutation.fileSha;
-                      if (debateData.structuralProposal && debateData.consensus === 'APPROVE') {
-                        if (debateData.structuralProposal.newPath) {
-                          nextPath = debateData.structuralProposal.newPath;
-                          if (nextPath !== finalMutation.filePath) nextSha = '';
-                        }
-                        if (debateData.structuralProposal.branch) {
-                          nextBranch = debateData.structuralProposal.branch;
-                        }
-                      }
-
-                      finalMutation = { ...finalMutation, proposedCode: nextCode, v1Gate: nextV1Gate, filePath: nextPath, targetBranch: nextBranch, fileSha: nextSha };
+                      finalMutation = { ...finalMutation, proposedCode: nextCode, v1Gate: nextV1Gate };
                       setPendingMutation((prev) => (prev && prev.id === finalMutation.id ? finalMutation : prev));
                       setDebateVotes(debateData.votes);
                       setDebateConsensus(debateData.consensus || 'TIED');
@@ -1083,7 +1059,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
                 path: latestMut.filePath,
                 content: latestMut.originalCode,
                 sha: githubReadData.sha,
-                commitMessage: `[DARLEK CANN] Revert/Undo mutation to ${latestMut.filePath}`,
+                commitMessage: `[DALEK CAAN] Revert/Undo mutation to ${latestMut.filePath}`,
               }),
             });
             const githubWriteData = await githubWriteRes.json();
@@ -1174,7 +1150,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
             let targetBranch = repoConfig.branch;
             if (backupToBranch) {
               addCaanMessage('BACKUP BRANCH ENABLED: Creating fallback branch for bulk commit...');
-              targetBranch = `darlek-bulk-${Date.now()}`;
+              targetBranch = `dalek-bulk-${Date.now()}`;
               try {
                 const bsRes = await fetch('/api/github/create-branch', {
                   method: 'POST',
@@ -1200,7 +1176,7 @@ export function useQuickActions(params: UseQuickActionsParams) {
               }
             }
 
-            const bulkCommitMsg = `[DARLEK CANN] Bulk Commit: approved system evolution (${commitFiles.length} file${commitFiles.length > 1 ? 's' : ''})`;
+            const bulkCommitMsg = `[DALEK CAAN] Bulk Commit: approved system evolution (${commitFiles.length} file${commitFiles.length > 1 ? 's' : ''})`;
             const commitController = new AbortController();
             const commitTimeout = setTimeout(() => commitController.abort(), 180000);
             let commitRes: Response;

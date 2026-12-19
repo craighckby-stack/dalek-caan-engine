@@ -16,7 +16,7 @@ async function getFileSha(
   repo: string,
   branch: string,
   cleanPath: string
-): Promise<string | null> {
+): Promise<{ sha: string | null; status: number; error?: string }> {
   try {
     const encodedPath = encodeRepoFilePath(cleanPath);
     const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeBranchRef(branch)}`;
@@ -28,13 +28,21 @@ async function getFileSha(
     });
     if (res.ok) {
       const data = await res.json();
-      return typeof data.sha === 'string' ? data.sha : null;
+      return { sha: typeof data.sha === 'string' ? data.sha : null, status: res.status };
     }
+    if (res.status === 404) {
+      return { sha: null, status: 404 };
+    }
+    const errText = await res.text().catch(() => res.statusText);
     console.error(`Failed to fetch SHA for ${owner}/${repo}/${cleanPath}: Status ${res.status}`);
-    return null;
+    return { sha: null, status: res.status, error: errText || `HTTP ${res.status}` };
   } catch (error) {
     console.error('Error fetching file SHA:', error);
-    return null;
+    return {
+      sha: null,
+      status: 500,
+      error: error instanceof Error ? error.message : 'Network error checking target file',
+    };
   }
 }
 
@@ -45,7 +53,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const { token, owner, repo, branch, path: filePath, content, originalContent, sha, commitMessage }
+  const { token, owner, repo, branch, path: filePath, content, originalContent, sha, commitMessage, allowNewFile }
     = body as {
       token?: unknown;
       owner?: unknown;
@@ -56,7 +64,10 @@ export async function POST(req: NextRequest) {
       originalContent?: unknown;
       sha?: unknown;
       commitMessage?: unknown;
+      allowNewFile?: unknown;
     };
+
+  const canCreateNewFile = allowNewFile === true;
 
   const resolvedToken = resolveGithubToken(token);
 
@@ -92,7 +103,7 @@ export async function POST(req: NextRequest) {
 
   const messageText = typeof commitMessage === 'string' && commitMessage.trim()
     ? commitMessage.trim()
-    : `[DARLEK CANN] Mutate ${cleanPath}`;
+    : `[DALEK CAAN] Mutate ${cleanPath}`;
 
   const commitCheck = validateCommitPayload({
     filePath: cleanPath,
@@ -108,7 +119,23 @@ export async function POST(req: NextRequest) {
 
   let finalSha: string | null = isValidGitSha(sha) ? sha.trim() : null;
   if (!finalSha) {
-    finalSha = await getFileSha(cleanToken, cleanOwner, cleanRepo, cleanBranch, cleanPath);
+    const shaLookup = await getFileSha(cleanToken, cleanOwner, cleanRepo, cleanBranch, cleanPath);
+    if (shaLookup.error) {
+      return NextResponse.json(
+        { error: `GitHub API error verifying "${cleanPath}": ${shaLookup.error}` },
+        { status: shaLookup.status }
+      );
+    }
+    finalSha = shaLookup.sha;
+  }
+
+  if (!finalSha && !canCreateNewFile) {
+    return NextResponse.json(
+      {
+        error: `Strict path lock blocked creation of new file "${cleanPath}" on "${cleanBranch}". Pass allowNewFile: true only for explicit manual file creation.`,
+      },
+      { status: 400 }
+    );
   }
 
   const encodedPath = encodeRepoFilePath(cleanPath);
@@ -145,9 +172,9 @@ export async function POST(req: NextRequest) {
   let res = await performPut(finalSha);
 
   if (res.status === 409) {
-    const latestSha = await getFileSha(cleanToken, cleanOwner, cleanRepo, cleanBranch, cleanPath);
-    if (latestSha && latestSha !== finalSha) {
-      finalSha = latestSha;
+    const latestShaLookup = await getFileSha(cleanToken, cleanOwner, cleanRepo, cleanBranch, cleanPath);
+    if (!latestShaLookup.error && latestShaLookup.sha && latestShaLookup.sha !== finalSha) {
+      finalSha = latestShaLookup.sha;
       res = await performPut(finalSha);
     }
   }

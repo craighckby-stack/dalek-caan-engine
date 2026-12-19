@@ -282,10 +282,9 @@ Your response MUST be in this exact JSON format:
   "analysis": "Added architectural header.",
   "proposedCode": "The full code with the new header at the top.",
   "riskScore": 1,
-  "affectedFiles": [],
-  "newFiles": []
+  "affectedFiles": []
 }`
-        : `You are DARLEK CANN, the supreme code evolution controller.
+        : `You are DALEK CAAN, the supreme code evolution controller.
 
 Analyze the provided file with utmost rigor and return an evolved, upgraded version.
 
@@ -314,18 +313,16 @@ CRITICAL MUTATION MANDATES:
    - For source code files (.ts, .tsx, .js, .jsx, .py, .sh), ensure a concise top header comment block exists, while ALWAYS keeping any leading \`'use client'\`, \`'use server'\`, or \`#!\` shebang on the VERY FIRST line.
    - NEVER insert \`//\` or \`/* */\` comments into .json, .yml, .yaml, .md, or .txt files! JSON output must remain strictly valid RFC 8259 JSON.
 
+7. STRICT PATH LOCK (CRITICAL):
+   - Edit ONLY the exact file specified below ("${filePath}").
+   - NEVER propose creating new files, renaming files, moving files to invented folders, or changing branches.
+
 Your response MUST be in this exact JSON format (no markdown, no code fences):
 {
   "analysis": "Specific analysis of improvements.",
   "proposedCode": "COMPLETE FILE code",
   "riskScore": 1-10,
-  "affectedFiles": ["list of other files that might be affected"],
-  "newFiles": [
-    {
-      "path": "relative/path/to/new-file.ts",
-      "content": "Full source code content"
-    }
-  ]
+  "affectedFiles": ["list of other files that might be affected"]
 }
 
 File path: ${filePath}`;
@@ -615,7 +612,8 @@ File path: ${filePath}`;
       ? parsed.affectedFiles.filter((f): f is string => typeof f === 'string')
       : [];
 
-    const safeNewFiles = Array.isArray(parsed.newFiles)
+    const allowNewFiles = (body as { allowNewFiles?: unknown }).allowNewFiles === true;
+    const safeNewFiles = allowNewFiles && Array.isArray(parsed.newFiles)
       ? parsed.newFiles
           .filter((nf): nf is { path: string; content: string } => {
             if (!nf || typeof nf !== 'object') return false;

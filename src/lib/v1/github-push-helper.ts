@@ -88,8 +88,8 @@ export async function autoPushChangesToGitHub(params?: {
     for (const relPath of filesToPush) {
       const cleanPath = sanitizeRepoFilePath(relPath);
       if (!cleanPath || isSensitiveLocalPath(cleanPath)) continue;
-      const absPath = path.join(projectRoot, cleanPath);
-      if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) continue;
+      const absPath = path.join(/*turbopackIgnore: true*/ projectRoot, cleanPath);
+      if (!fs.existsSync(/*turbopackIgnore: true*/ absPath) || !fs.statSync(/*turbopackIgnore: true*/ absPath).isFile()) continue;
 
       try {
         const content = fs.readFileSync(absPath, 'utf8');

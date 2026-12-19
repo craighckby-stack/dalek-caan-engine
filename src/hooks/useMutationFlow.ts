@@ -205,21 +205,97 @@ export function useMutationFlow(params: UseMutationFlowParams) {
         return;
       }
 
+      const isSelfRepo =
+        effectiveOwner.toLowerCase() === 'craighckby-stack' &&
+        effectiveRepo.toLowerCase() === 'dalek-caan-engine';
+
       setIsLoading(true);
+
+      if (!isSelfRepo) {
+        addCaanMessage(
+          `SIPHON MODE (${effectiveOwner}/${effectiveRepo} is read-only): Extracting patterns & mutating DALEK CAAN instead of writing to ${effectiveOwner}/${effectiveRepo}...`
+        );
+        addSystemMessage(
+          `REDIRECT TO SELF: Target repo untouched — writing only to craighckby-stack/dalek-caan-engine.`
+        );
+        try {
+          const siphonRes = await fetch('/api/evolution/harvest-self', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'record',
+              applySelf: true,
+              token: effectiveToken,
+              apiKeys: systemState.apiKeys,
+              hallucinationLevel,
+              owner: effectiveOwner,
+              repo: effectiveRepo,
+              branch: baseBranch,
+              filePath: cleanFilePath,
+              analysis: mutation.analysis,
+              originalCode: mutation.originalContent,
+              proposedCode: contentPayload,
+              outcome: 'readonly-harvested',
+              wenCategory: mutation.wenCategory,
+              counterPatch: mutation.v1CounterPatch,
+              riskScore: mutation.riskScore,
+            }),
+          });
+          const siphonData = await siphonRes.json().catch(() => ({}));
+          if (siphonRes.ok && siphonData.success) {
+            const mutatedCount = siphonData.selfEnhanceReport?.mutationsApplied ?? 0;
+            const pushSha = siphonData.githubPushResult?.commitSha?.slice(0, 7) || '';
+            const hazards = Array.isArray(siphonData.hazardTags) && siphonData.hazardTags.length > 0
+              ? `\nHazard Audit: ${siphonData.hazardTags.join(', ')}`
+              : '';
+            const patterns = Array.isArray(siphonData.insight?.patternsLearned) && siphonData.insight.patternsLearned.length > 0
+              ? `\nPatterns Extracted: ${siphonData.insight.patternsLearned.join('; ')}`
+              : '';
+            if (mutatedCount > 0) {
+              setMutationsApplied((prev) => prev + mutatedCount);
+            }
+            setHistoryRefreshTrigger((prev) => prev + 1);
+            setPendingMutation(null);
+            setDebateVotes([]);
+            setDebateConsensus('');
+            setDebateConsensusCoefficient(null);
+            setDebateCognitiveFriction(null);
+            setDebateEpistemicRuling('');
+            setDebateTopic('Insight siphoned into DALEK CAAN. Awaiting next cycle.');
+            addCaanMessage(
+              `SIPHON COMPLETE (external repo untouched).\n\nSource: ${effectiveOwner}/${effectiveRepo}:${cleanFilePath}\nDalek Caan Files Mutated: ${mutatedCount}${pushSha ? `\nDalek Caan Commit: ${pushSha}` : ''}${patterns}${hazards}`
+            );
+            addLogEntry(
+              'APPROVE',
+              `Siphoned ${effectiveOwner}/${effectiveRepo}:${cleanFilePath} -> ${mutatedCount} Dalek Caan self-mutation(s)${pushSha ? ` (${pushSha})` : ''}`
+            );
+          } else {
+            const errMsg = siphonData?.error || `HTTP ${siphonRes.status} siphon failure`;
+            addCaanMessage(`Siphon-to-self failed: ${errMsg}`);
+            addLogEntry('ERROR', `Siphon-to-self failed: ${errMsg}`);
+            setPendingMutation(null);
+            setDebateVotes([]);
+            setDebateConsensus('');
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : 'Unknown error';
+          addCaanMessage(`NETWORK ANOMALY during siphon-to-self: ${msg}`);
+          addLogEntry('ERROR', `Siphon-to-self network error: ${msg}`);
+        } finally {
+          setIsLoading(false);
+        }
+        return;
+      }
 
       let targetBranch = baseBranch;
       let needsBranchCreation = false;
 
-      if (mutation.targetBranch && mutation.targetBranch.trim()) {
-        targetBranch = mutation.targetBranch.trim();
-        if (targetBranch !== baseBranch) {
-          addCaanMessage(`STRUCTURAL PROPOSAL: Adapting output to new designated branch: ${targetBranch}`);
-          needsBranchCreation = true;
-        }
-      } else if (currentBackupToBranch) {
+      if (currentBackupToBranch) {
         addCaanMessage('BACKUP BRANCH ENABLED: Creating fallback branch before mutation...');
-        targetBranch = `darlek-backup-${Date.now()}`;
+        targetBranch = `dalek-backup-${Date.now()}`;
         needsBranchCreation = true;
+      } else if (mutation.targetBranch && mutation.targetBranch.trim() && mutation.targetBranch.trim() !== baseBranch) {
+        addSystemMessage(`PATH LOCK: Ignoring unrequested branch redirect "${mutation.targetBranch.trim()}" — committing to "${baseBranch}".`);
       }
 
       if (needsBranchCreation) {
@@ -264,7 +340,8 @@ export function useMutationFlow(params: UseMutationFlowParams) {
             content: contentPayload,
             originalContent: cleanFilePath === mutation.filePath ? mutation.originalContent : undefined,
             sha: mutation.fileSha,
-            commitMessage: `[DARLEK CANN] Mutate ${cleanFilePath}`,
+            allowNewFile: false,
+            commitMessage: `[DALEK CAAN] Mutate ${cleanFilePath}`,
           }),
         });
         let data = await res.json().catch(() => ({}));
@@ -299,7 +376,8 @@ export function useMutationFlow(params: UseMutationFlowParams) {
                   path: cleanFilePath,
                   content: contentPayload,
                   originalContent: cleanFilePath === mutation.filePath ? mutation.originalContent : undefined,
-                  commitMessage: `[DARLEK CANN] Fork-Mutate ${cleanFilePath} (from ${effectiveOwner}/${effectiveRepo})`,
+                  allowNewFile: false,
+                  commitMessage: `[DALEK CAAN] Fork-Mutate ${cleanFilePath} (from ${effectiveOwner}/${effectiveRepo})`,
                 }),
               });
               const forkWriteData = await forkWriteRes.json().catch(() => ({}));
@@ -339,37 +417,6 @@ export function useMutationFlow(params: UseMutationFlowParams) {
         }
 
         if (res.ok && data.success) {
-          if (mutation.newFiles && mutation.newFiles.length > 0) {
-            for (const newFile of mutation.newFiles) {
-              const cleanNewPath = (newFile.path || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-              if (!cleanNewPath || typeof newFile.content !== 'string') continue;
-              addCaanMessage(`Auxiliary output: Creating new file ${cleanNewPath}...`);
-              try {
-                const nfRes = await fetch('/api/github/write-file', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    token: effectiveToken,
-                    owner: effectiveOwner,
-                    repo: effectiveRepo,
-                    branch: targetBranch,
-                    path: cleanNewPath,
-                    content: newFile.content,
-                    commitMessage: `[DARLEK CANN] Auto-create supplementary file: ${cleanNewPath}`,
-                  }),
-                });
-                const nfData = await nfRes.json().catch(() => ({}));
-                if (nfRes.ok && nfData.success) {
-                  addLogEntry('SYSTEM', `Created new supplementary file ${cleanNewPath}`);
-                } else {
-                  addLogEntry('ERROR', `Supplementary file ${cleanNewPath} failed: ${nfData.error || `HTTP ${nfRes.status}`}`);
-                }
-              } catch (e) {
-                console.error(`Failed to auto-create file ${cleanNewPath}:`, e);
-              }
-            }
-          }
-
           setMutationsApplied((prev) => prev + 1);
           setHistoryRefreshTrigger((prev) => prev + 1);
           setPendingMutation(null);

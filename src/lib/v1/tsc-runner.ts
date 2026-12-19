@@ -55,7 +55,7 @@ export function collectTscDiagnostics(projectRoot: string): TscSnapshot {
       args = ['--noEmit', '--pretty', 'false'];
     }
 
-    execFileSync(command, args, {
+    execFileSync(/*turbopackIgnore: true*/ command, args, {
       cwd: projectRoot,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 60000,

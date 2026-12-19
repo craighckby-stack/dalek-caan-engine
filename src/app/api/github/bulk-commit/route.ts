@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   sanitizeRepoFilePath,
   encodeBranchRef,
+  encodeRepoFilePath,
   isSensitiveLocalPath,
   describeGithubValidationIssues,
 } from '@/lib/github-validation';
@@ -30,7 +31,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
     }
 
-    const { token, owner, repo, branch, files, commitMessage } = body as { token?: string; owner: string; repo: string; branch: string; files?: CommittableFile[]; commitMessage?: string };
+    const { token, owner, repo, branch, files, commitMessage, allowNewFiles } = body as { token?: string; owner: string; repo: string; branch: string; files?: CommittableFile[]; commitMessage?: string; allowNewFiles?: boolean };
+    const canCreateNewFiles = allowNewFiles === true;
     const resolvedToken = resolveGithubToken(token);
     if (!resolvedToken || !owner || !repo || !branch) {
       return NextResponse.json({ error: 'Missing required parameters: token, owner, repo, or branch.' }, { status: 400 });
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest) {
       sanitizedFiles.push({ path: cleanPath, content: contentValue });
     }
 
-    const defaultCommitMsg = `[DARLEK CANN] Bulk Commit: Staged system evolution of ${sanitizedFiles.length} file${sanitizedFiles.length > 1 ? 's' : ''}`;
+    const defaultCommitMsg = `[DALEK CAAN] Bulk Commit: Staged system evolution of ${sanitizedFiles.length} file${sanitizedFiles.length > 1 ? 's' : ''}`;
     const resolvedCommitMsg =
       typeof commitMessage === 'string' && commitMessage.trim() ? commitMessage.trim() : defaultCommitMsg;
     const msgScan = scanCommitMessage(resolvedCommitMsg);
@@ -179,6 +181,31 @@ export async function POST(req: NextRequest) {
         { error: 'Could not resolve base tree SHA.' },
         { status: 500 }
       );
+    }
+
+    if (!canCreateNewFiles) {
+      const missingPaths: string[] = [];
+      for (const file of sanitizedFiles) {
+        const checkUrl = `https://api.github.com/repos/${cleanOwner}/${cleanRepo}/contents/${encodeRepoFilePath(file.path)}?ref=${encodedBranch}`;
+        const checkRes = await fetch(checkUrl, { headers });
+        if (checkRes.status === 404) {
+          missingPaths.push(file.path);
+        } else if (!checkRes.ok) {
+          const errText = await checkRes.text().catch(() => checkRes.statusText);
+          return NextResponse.json(
+            { error: `GitHub API error verifying "${file.path}": ${errText}` },
+            { status: checkRes.status }
+          );
+        }
+      }
+      if (missingPaths.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Strict path lock blocked bulk commit containing new file(s): ${missingPaths.join(', ')}. Pass allowNewFiles: true only for explicit manual creation.`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const treeUrl = `https://api.github.com/repos/${cleanOwner}/${cleanRepo}/git/trees`;

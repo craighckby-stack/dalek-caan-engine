@@ -120,7 +120,7 @@ export interface SelfEnhanceBatchReport {
   results: SelfEnhanceCycleResult[];
 }
 
-const MAX_SINGLE_PASS_CHARS = 3000;
+const MAX_SINGLE_PASS_CHARS = 6000;
 const MAX_SURGICAL_PATCH_CHARS = 350000;
 const SKIPPED_WALK_DIRS = new Set([
   'node_modules',
@@ -298,7 +298,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
   targetBranch?: string;
 }): Promise<SelfEnhanceBatchReport> {
   const projectRoot = options.projectRoot || process.cwd();
-  const maxCycles = Math.min(10, Math.max(1, Math.floor(options.cycles ?? 1)));
+  const maxCycles = Math.min(25, Math.max(1, Math.floor(options.cycles ?? 1)));
   const dryRun = options.dryRun !== false;
   const shouldVerifyTsc = !dryRun && options.verifyTsc !== false;
   const allowOfflineFallback = options.allowOfflineFallback === true;
@@ -478,8 +478,8 @@ export async function runAutonomousSelfEnhanceBatch(options: {
 
   for (let cycleIdx = 0; cycleIdx < selected.length; cycleIdx++) {
     const relPath = selected[cycleIdx];
-    const absPath = path.resolve(projectRoot, relPath);
-    if (!absPath.startsWith(path.resolve(projectRoot) + path.sep) || !fs.existsSync(absPath)) {
+    const absPath = path.resolve(/*turbopackIgnore: true*/ projectRoot, relPath);
+    if (!absPath.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep) || !fs.existsSync(/*turbopackIgnore: true*/ absPath)) {
       results.push({
         filePath: relPath,
         applied: false,
@@ -491,7 +491,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       continue;
     }
 
-    const originalCode = fs.readFileSync(absPath, 'utf8');
+    const originalCode = fs.readFileSync(/*turbopackIgnore: true*/ absPath, 'utf8');
     if (originalCode.length > MAX_SURGICAL_PATCH_CHARS) {
       results.push({
         filePath: relPath,
@@ -534,11 +534,12 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       const win = extractPatchTargetWindow(originalCode, relPath, { maxWindowChars: 16000, focusSeed: seed });
       const fence = win.targetSlice.includes('```') ? '````' : '```';
 
-      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine running in SURGICAL_PATCH_MODE for DARLEK CANN.
+      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine running in SURGICAL_PATCH_MODE for DALEK CAAN.
 The target file (${originalCode.length} chars, ${win.totalLines} lines) exceeds single-pass rewrite length.
-Inspect the provided section / window (${win.sectionLabels.join(', ')}) and return ONLY exact surgical search/replace hunks:
+Inspect the provided section / window (${win.sectionLabels.join(', ')}) and return high-impact exact surgical search/replace hunks:
+- Prioritize transferring concrete architectural improvements, caching, bounded concurrency, retry/backoff resilience, error boundaries, dead-code removal, and clarity from CROSS-REPOSITORY INSIGHTS HARVESTED whenever present.
 - Each "searchBlock" MUST appear VERBATIM and UNIQUELY in the SOURCE WINDOW below (include enough surrounding lines so it is unique).
-- Improve error handling, null/bounds safety, cleanup, config hygiene, or clarity without breaking any exported signatures, interfaces, type aliases, or enum contracts.
+- Preserve all exported signatures, interfaces, type aliases, enum contracts, and valid syntax — never truncate or drop working behavior.
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
 - Return ONLY valid JSON with no markdown wrappers:
 {
@@ -551,9 +552,10 @@ Inspect the provided section / window (${win.sectionLabels.join(', ')}) and retu
       userPrompt = `SURGICAL_PATCH_TARGET: ${relPath} (lines ${win.startLine}-${win.endLine} of ${win.totalLines})\nSections: ${win.sectionLabels.join(', ')}\n\n${contextHeader ? `${contextHeader}\n\n` : ''}HEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE:\n${fence}${fenceTag}\n${win.targetSlice}\n${fence}`;
     } else {
       const fence = originalCode.includes('```') ? '````' : '```';
-      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine for DARLEK CANN.
-Analyze the provided repository file (${relPath}) and produce a single high-precision improvement:
-- For code files: tighten error resilience, input bounds, or resource cleanup without breaking any existing exports, signatures, interfaces, type aliases, or enum contracts.
+      systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine for DALEK CAAN.
+Analyze the provided repository file (${relPath}) and produce a high-impact upgrade that meaningfully elevates performance, resilience, clarity, or capability:
+- Actively apply concrete patterns from CROSS-REPOSITORY INSIGHTS HARVESTED (retry/backoff, caching, bounded concurrency, error boundaries, validation, cleaner decomposition, dead-code removal) whenever relevant.
+- For code files: preserve valid syntax and all existing exports, signatures, interfaces, type aliases, or enum contracts without truncation.
 - For config, workflow, dotfile, or documentation files: preserve valid format syntax while improving clarity, safety, or reliability (never insert // comments into JSON/YAML/Markdown).
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
 - Return ONLY valid JSON with no markdown fences:

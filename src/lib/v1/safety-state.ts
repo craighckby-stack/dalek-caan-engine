@@ -146,8 +146,8 @@ function sanitizeState(raw: unknown): V1SafetyState {
 export function loadSafetyState(projectRoot = process.cwd()): V1SafetyState {
   const filePath = resolveStateFilePath(projectRoot);
   try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf8');
+    if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
+      const raw = fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf8');
       return sanitizeState(JSON.parse(raw));
     }
 

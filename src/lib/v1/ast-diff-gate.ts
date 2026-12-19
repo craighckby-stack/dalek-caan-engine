@@ -596,6 +596,59 @@ function evaluatePythonAstDiff(original: string, proposed: string): AstDiffResul
   };
 }
 
+const SHELL_EXTENSIONS = new Set(['.sh', '.bash']);
+
+function collectShellSyntaxDiagnostics(code: string): string[] {
+  try {
+    execFileSync('bash', ['-n'], {
+      input: code,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 5000,
+    });
+    return [];
+  } catch (err: unknown) {
+    const e = err as { code?: string; stderr?: string | Buffer; message?: string };
+    if (e.code === 'ENOENT' || e.code === 'EACCES') {
+      return [];
+    }
+    const stderr = typeof e.stderr === 'string' ? e.stderr : e.stderr?.toString('utf8') || e.message || 'Shell syntax error';
+    const compact = stderr
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(-3)
+      .join(' | ');
+    return [compact || 'Shell syntax error'];
+  }
+}
+
+function evaluateShellAstDiff(original: string, proposed: string): AstDiffResult {
+  const reasons: string[] = [];
+  const warnings: string[] = [];
+  const syntaxErrors = collectShellSyntaxDiagnostics(proposed);
+  if (syntaxErrors.length > 0) {
+    reasons.push(`Shell syntax error(s): ${syntaxErrors.join(' | ')}`);
+  }
+
+  if (SUSPICIOUS_BRANDING_RE.test(proposed) && !SUSPICIOUS_BRANDING_RE.test(original)) {
+    reasons.push('Unauthorized placeholder or external branding injection detected in proposed shell script.');
+  }
+
+  return {
+    passed: reasons.length === 0,
+    reasons,
+    warnings,
+    structuralDriftScore: 0,
+    originalExports: [],
+    proposedExports: [],
+    droppedExports: [],
+    addedExports: [],
+    contractChanges: [],
+    syntaxErrors,
+  };
+}
+
 export function evaluateAstDiff(
   filePath: string,
   original: string,
@@ -605,6 +658,10 @@ export function evaluateAstDiff(
     const lower = filePath.toLowerCase();
     if (lower.endsWith('.py')) {
       return evaluatePythonAstDiff(original, proposed);
+    }
+
+    if ([...SHELL_EXTENSIONS].some((ext) => lower.endsWith(ext))) {
+      return evaluateShellAstDiff(original, proposed);
     }
 
     const hasTsExt = [...TS_EXTENSIONS].some((ext) => lower.endsWith(ext));

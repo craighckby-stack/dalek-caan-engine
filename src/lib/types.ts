@@ -357,6 +357,7 @@ export interface SelfImproveProofReport {
     truncationBlocked: boolean;
     tsSyntaxBlocked: boolean;
     pythonSyntaxBlocked: boolean;
+    shellSyntaxBlocked: boolean;
     differentialRevertTriggered: boolean;
     detail: string;
   };

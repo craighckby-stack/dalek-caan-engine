@@ -71,6 +71,7 @@ function runDeterministicGuardChecks(): {
   truncationBlocked: boolean;
   tsSyntaxBlocked: boolean;
   pythonSyntaxBlocked: boolean;
+  shellSyntaxBlocked: boolean;
   differentialRevertTriggered: boolean;
   detail: string;
 } {
@@ -103,6 +104,14 @@ function runDeterministicGuardChecks(): {
   });
   const pythonSyntaxBlocked = !pyBrokenRes.passed;
 
+  const shOrig = '#!/usr/bin/env bash\necho "ok"\n';
+  const shBrokenRes = validateCommitPayload({
+    filePath: 'scripts/eval.sh',
+    content: '#!/usr/bin/env bash\necho "unclosed\n',
+    originalContent: shOrig,
+  });
+  const shellSyntaxBlocked = !shBrokenRes.passed;
+
   const baseSnap: TscSnapshot = {
     available: true,
     ok: true,
@@ -122,12 +131,17 @@ function runDeterministicGuardChecks(): {
   const differentialRevertTriggered = !diffRes.ok;
 
   const passed =
-    truncationBlocked && tsSyntaxBlocked && pythonSyntaxBlocked && differentialRevertTriggered;
+    truncationBlocked &&
+    tsSyntaxBlocked &&
+    pythonSyntaxBlocked &&
+    shellSyntaxBlocked &&
+    differentialRevertTriggered;
 
   const detail = [
     `truncation=${truncationBlocked ? 'BLOCKED' : 'MISSED'}`,
     `tsSyntax=${tsSyntaxBlocked ? 'BLOCKED' : 'MISSED'}`,
     `pySyntax=${pythonSyntaxBlocked ? 'BLOCKED' : 'MISSED'}`,
+    `shSyntax=${shellSyntaxBlocked ? 'BLOCKED' : 'MISSED'}`,
     `diffRevert=${differentialRevertTriggered ? 'TRIGGERED' : 'MISSED'}`,
   ].join(' · ');
 
@@ -136,6 +150,7 @@ function runDeterministicGuardChecks(): {
     truncationBlocked,
     tsSyntaxBlocked,
     pythonSyntaxBlocked,
+    shellSyntaxBlocked,
     differentialRevertTriggered,
     detail,
   };
@@ -194,9 +209,9 @@ export async function runSelfImprovementProof(options: {
   let targetFile: string | undefined = options.targetFile || selectProofCodeTarget(projectRoot);
   let preContent: string | null = null;
   if (targetFile) {
-    const abs = path.resolve(projectRoot, targetFile);
-    if (abs.startsWith(path.resolve(projectRoot) + path.sep) && fs.existsSync(abs)) {
-      preContent = fs.readFileSync(abs, 'utf8');
+    const abs = path.resolve(/*turbopackIgnore: true*/ projectRoot, targetFile);
+    if (abs.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ abs)) {
+      preContent = fs.readFileSync(/*turbopackIgnore: true*/ abs, 'utf8');
     }
   }
 
@@ -243,9 +258,9 @@ export async function runSelfImprovementProof(options: {
         isResolved = first.evaluationReport.isResolved;
       }
 
-      const absTarget = path.resolve(projectRoot, first.filePath);
-      if (absTarget.startsWith(path.resolve(projectRoot) + path.sep) && fs.existsSync(absTarget)) {
-        const diskContent = fs.readFileSync(absTarget, 'utf8');
+      const absTarget = path.resolve(/*turbopackIgnore: true*/ projectRoot, first.filePath);
+      if (absTarget.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ absTarget)) {
+        const diskContent = fs.readFileSync(/*turbopackIgnore: true*/ absTarget, 'utf8');
         afterSha256 = sha256(diskContent);
         if (!beforeSha256) {
           beforeSha256 = afterSha256;
@@ -268,8 +283,8 @@ export async function runSelfImprovementProof(options: {
 
   // Atomic safety rollback if post-check detected any regression on disk
   if (applied && targetFile && preContent !== null && (tscErrorDelta > 0 || !tscAfter.available || !integrityAfter.ok)) {
-    const absTarget = path.resolve(projectRoot, targetFile);
-    if (absTarget.startsWith(path.resolve(projectRoot) + path.sep)) {
+    const absTarget = path.resolve(/*turbopackIgnore: true*/ projectRoot, targetFile);
+    if (absTarget.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep)) {
       const tmpPath = `${absTarget}.revert.${process.pid}.${Date.now()}`;
       fs.writeFileSync(tmpPath, preContent, 'utf8');
       fs.renameSync(tmpPath, absTarget);

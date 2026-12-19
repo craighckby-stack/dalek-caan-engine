@@ -186,8 +186,8 @@ function resolveHistoryPath(projectRoot = process.cwd()): string {
 export function loadMutationHistory(projectRoot = process.cwd()): MutationHistoryEntry[] {
   const histPath = resolveHistoryPath(projectRoot);
   try {
-    if (!fs.existsSync(histPath)) return [];
-    const rawData = fs.readFileSync(histPath, 'utf8');
+    if (!fs.existsSync(/*turbopackIgnore: true*/ histPath)) return [];
+    const rawData = fs.readFileSync(/*turbopackIgnore: true*/ histPath, 'utf8');
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawData);

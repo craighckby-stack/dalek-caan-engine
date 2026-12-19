@@ -1,5 +1,125 @@
 [
   {
+    "timestamp": "2026-12-19T05:34:45.969Z",
+    "filePath": "eslint.config.mjs",
+    "outcome": "gate-blocked",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "full-rewrite",
+    "analysis": "The current eslint.config.mjs lacks resilience patterns, validation guards, and structured error boundaries. Applying cross-repository insights: (1) Add retry/backoff telemetry hooks for config loading, (2) Implement typ",
+    "nodeId": "node_mxtzg53l_kou8",
+    "parentId": "node_mxtzfhuu_z3y8",
+    "generation": 11,
+    "accuracyScore": 0.0889,
+    "reason": "TypeScript syntax error(s): Line 19: '=>' expected. | Line 23: '=>' expected. | Line 23: ',' expected. | Line 23: ',' expected. | Line 23: ',' expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/72, ( 118/117, [ 32/32) | v1:gate-chain",
+    "patchCount": 0,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "eslint.config.mjs",
+      "patchApplied": true,
+      "isResolved": false,
+      "verdict": "FAIL",
+      "safetyScore": 80,
+      "nodeScore": 0.0889,
+      "regressionSummary": {
+        "passToPass": 7,
+        "failToPass": 0,
+        "regressions": 2,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0.2222,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "8290 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "fail",
+            "transition": "PASS_TO_FAIL",
+            "detail": "Imbalance detected ({ 71/72, ( 118/117, [ 32/32)"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "fail",
+            "transition": "PASS_TO_FAIL",
+            "detail": "TypeScript syntax error(s): Line 19: '=>' expected. | Line 23: '=>' expected. | Line 23: ',' expected. | Line 23: ',' expected. | Line 23: ',' expected."
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [FAIL] eslint.config.mjs: PASS_TO_PASS=7, FAIL_TO_PASS=0, REGRESSIONS=2, RESOLVED=NO, NODE_SCORE=0.09",
+      "generatedAt": "2026-12-19T05:34:45.967Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T05:34:15.846Z",
+    "filePath": "connor4312/cockatiel:src/backoff/Backoff.ts",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience, replication audit vector",
+    "nodeId": "node_mxtzfhuu_z3y8",
+    "parentId": "node_mxtzakqh_vphh",
+    "generation": 10,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T05:30:26.297Z",
     "filePath": "docs/ARCHITECTURE_OVERVIEW.md",
     "outcome": "applied",

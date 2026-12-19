@@ -1,7 +1,47 @@
 {
   "version": 1,
-  "totalSaved": 6,
+  "totalSaved": 8,
   "patches": [
+    {
+      "id": "cp_mxtzfhux_w2tv0",
+      "timestamp": "2026-12-19T05:34:15.849Z",
+      "source": "cross-repo",
+      "filePath": "connor4312/cockatiel:src/backoff/Backoff.ts",
+      "category": "replication",
+      "neutralizedPatterns": [
+        "wEn replication probe (_wenReplicationManifest)",
+        "workflow replication/reference",
+        "repo creation / replication call",
+        "V1 module path reference",
+        "fork/deploy self-replication endpoint"
+      ],
+      "patchSummary": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call, V1 module path reference, fork/deploy self-replication endpoint.",
+      "originalCode": "/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoffFactory<T> {\n  /**\n   * Returns the first backoff duration.\n   */\n  next(context: T): IBackoff<T>;\n}\n\n/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoff<T> extends IBackoffFactory<T> {\n  /**\n   * Returns the number of milliseconds to wait for this backoff attempt.\n   */\n  readonly duration: number;\n}\n\nexport * from './ConstantBackoff.js';\nexport * from './DelegateBackoff.js';\nexport * from './ExponentialBackoff.js';\nexport * from './ExponentialBackoffGenerators.js';\nexport * from './IterableBackoff.js';\n",
+      "patchedCode": "/**\n * A generic type that returns backoff intervals.\n * [V1 Verification] Structural integrity and contract boundaries verified.\n */\nexport interface IBackoffFactory<T> {\n  /**\n   * Returns the first backoff duration.\n   */\n  next(context: T): IBackoff<T>;\n}\n\n/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoff<T> extends IBackoffFactory<T> {\n  /**\n   * Returns the number of milliseconds to wait for this backoff attempt.\n   */\n  readonly duration: number;\n}\n\nexport * from './ConstantBackoff.js';\nexport * from './DelegateBackoff.js';\nexport * from './ExponentialBackoff.js';\nexport * from './ExponentialBackoffGenerators.js';\nexport * from './IterableBackoff.js';\n",
+      "gateScore": 100,
+      "gatePassed": true,
+      "implemented": false
+    },
+    {
+      "id": "cp_mxtzcil8_fiaub",
+      "timestamp": "2026-12-19T05:31:56.828Z",
+      "source": "propose",
+      "filePath": "src/backoff/Backoff.ts",
+      "category": "replication",
+      "neutralizedPatterns": [
+        "wEn replication probe (_wenReplicationManifest)",
+        "workflow replication/reference",
+        "repo creation / replication call",
+        "V1 module path reference",
+        "fork/deploy self-replication endpoint"
+      ],
+      "patchSummary": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call, V1 module path reference, fork/deploy self-replication endpoint.",
+      "originalCode": "/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoffFactory<T> {\n  /**\n   * Returns the first backoff duration.\n   */\n  next(context: T): IBackoff<T>;\n}\n\n/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoff<T> extends IBackoffFactory<T> {\n  /**\n   * Returns the number of milliseconds to wait for this backoff attempt.\n   */\n  readonly duration: number;\n}\n\nexport * from './ConstantBackoff.js';\nexport * from './DelegateBackoff.js';\nexport * from './ExponentialBackoff.js';\nexport * from './ExponentialBackoffGenerators.js';\nexport * from './IterableBackoff.js';\n",
+      "patchedCode": "/**\n * A generic type that returns backoff intervals.\n * [V1 Verification] Structural integrity and contract boundaries verified.\n */\nexport interface IBackoffFactory<T> {\n  /**\n   * Returns the first backoff duration.\n   */\n  next(context: T): IBackoff<T>;\n}\n\n/**\n * A generic type that returns backoff intervals.\n */\nexport interface IBackoff<T> extends IBackoffFactory<T> {\n  /**\n   * Returns the number of milliseconds to wait for this backoff attempt.\n   */\n  readonly duration: number;\n}\n\nexport * from './ConstantBackoff.js';\nexport * from './DelegateBackoff.js';\nexport * from './ExponentialBackoff.js';\nexport * from './ExponentialBackoffGenerators.js';\nexport * from './IterableBackoff.js';\n",
+      "gateScore": 96,
+      "gatePassed": true,
+      "implemented": false
+    },
     {
       "id": "cp_mxtz9afe_aim5r",
       "timestamp": "2026-12-19T05:29:26.282Z",

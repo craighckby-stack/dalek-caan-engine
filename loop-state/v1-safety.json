@@ -9,11 +9,11 @@
     "lint": 0,
     "runtime": 0,
     "llm": 0,
-    "gate": 0,
+    "gate": 1,
     "auth": 0
   },
-  "lastCrashClass": null,
-  "lastCrashMessage": null,
+  "lastCrashClass": "gate",
+  "lastCrashMessage": "eslint.config.mjs: TypeScript syntax error(s): Line 19: '=>' expected. | Line 23: '=>' expected. | Line 23: ',' expected. | Line 23: ',' expected. | Line 23: ',' expected. | PASS_TO_PASS regression: syntax:balance: Imbalance detected ({ 71/72, ( 118/117, [ 32/32) | v1:gate-chain: TypeScript syntax e",
   "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
@@ -46,6 +46,12 @@
       "consecutiveNoOps": 0,
       "lockedUntilMs": 0,
       "lastTouchedMs": 1797658226296
+    },
+    "eslint.config.mjs": {
+      "filePath": "eslint.config.mjs",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797658785967,
+      "lastTouchedMs": 1797658485967
     }
   },
   "maxSaturationLockMs": 86400000

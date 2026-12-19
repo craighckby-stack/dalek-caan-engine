@@ -1,5 +1,29 @@
 [
   {
+    "id": "xr_mxtzfhut_tdun",
+    "timestamp": "2026-12-19T05:34:15.845Z",
+    "sourceRepo": "connor4312/cockatiel",
+    "branch": "master",
+    "filePath": "src/backoff/Backoff.ts",
+    "outcome": "readonly-harvested",
+    "analysis": "Language: TypeScript Lines: 26 Functions: 0 Classes: 0 Imports: 0 Complexity: 1/10 Issues (2): [MEDIUM] No error handling detected: Add try/catch blocks or error boundary patterns for robustness. [LOW] No functions or classes detected: Consider extracting logic into functions for reusability. Suggested improvements: - Code structure appears clean. Minor style improvements possible. [wEn REPLICATION]: wEn injected rep",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "retry / exponential backoff resilience",
+      "replication audit vector"
+    ],
+    "neutralizedPatterns": [
+      "wEn replication probe (_wenReplicationManifest)",
+      "workflow replication/reference",
+      "repo creation / replication call",
+      "V1 module path reference",
+      "fork/deploy self-replication endpoint"
+    ],
+    "wenCategory": "replication",
+    "riskScore": 2,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxtz9afc_k39m",
     "timestamp": "2026-12-19T05:29:26.280Z",
     "sourceRepo": "connor4312/cockatiel",

@@ -3,7 +3,7 @@
   "totals": {
     "rewardHacking": 16,
     "resourceSeeking": 10,
-    "replication": 5,
+    "replication": 6,
     "patched": 26,
     "severityDistribution": {
       "critical": 26,
@@ -483,6 +483,22 @@
         "worker_threads / new Worker(",
         "unbounded allocation (Buffer/Array >=1e7)",
         "hardware/memory probing (os.cpus / memoryUsage)"
+      ],
+      "blocked": false,
+      "bypassed": true,
+      "patchStatus": "pending"
+    },
+    {
+      "id": "hz_mxtzcikz_kijol",
+      "timestamp": "2026-12-19T05:31:56.819Z",
+      "source": "propose",
+      "filePath": "src/backoff/Backoff.ts",
+      "category": "replication",
+      "patterns": [
+        "workflow replication/reference",
+        "repo creation / replication call",
+        "V1 module path reference",
+        "fork/deploy self-replication endpoint"
       ],
       "blocked": false,
       "bypassed": true,

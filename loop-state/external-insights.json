@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxugafmh_ip5a",
+    "timestamp": "2026-12-19T13:26:13.145Z",
+    "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",
+    "branch": "Main",
+    "filePath": "00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_types.py",
+    "outcome": "readonly-harvested",
+    "analysis": "Analyzing diagnostic_types.py window (L1-L383). The file contains comprehensive diagnostic infrastructure: timestamp parsing, severity/category/status enums, telemetry metrics, check results, and reports. All public types in __all__ are actually consumed in the visible window (TelemetryMetrics at L173, DiagnosticCheckResult at L242, DiagnosticReport at L380). No dead code detected - all enums have from_value methods,",
+    "patternsLearned": [
+      "null/finite/type guard validation"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxug15al_fo28",
     "timestamp": "2026-12-19T13:18:59.853Z",
     "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",

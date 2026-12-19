@@ -1,5 +1,246 @@
 [
   {
+    "timestamp": "2026-12-19T08:29:16.808Z",
+    "filePath": "src/app/api/evolution/harvest-self/route.ts",
+    "outcome": "tsc-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The SUPPORTED_CODE_EXTS constant should follow configuration patterns and include null/type guard validation. The buildGitHubHeaders function needs defensive error handling and proper token validation with type guards. A",
+    "nodeId": "node_mxu5okg8_wuxi",
+    "parentId": "legacy_node_8",
+    "generation": 1,
+    "accuracyScore": 1,
+    "reason": "src/app/api/evolution/harvest-self/route.ts(60,26): error TS18048: 'token' is possibly 'undefined'.",
+    "patchCount": 2,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "src/app/api/evolution/harvest-self/route.ts",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 9,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "27974 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] src/app/api/evolution/harvest-self/route.ts: PASS_TO_PASS=9, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-19T08:29:11.772Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T08:28:26.479Z",
+    "filePath": "src/app/api/evolution/debate/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The POST function lacks proper error handling around async operations, has redundant truncation logic, and could benefit from early validation patterns and bounded concurrency. Key improvements: 1) Add comprehensive try-",
+    "nodeId": "node_mxu5nhm7_5hpy",
+    "parentId": "legacy_node_10",
+    "generation": 1,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #2: searchBlock did not match target file verbatim.; Hunk #3: searchBlock did not match target file verbatim.; Hunk #4: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-19T08:27:17.448Z",
+    "filePath": "src/app/api/evolution/coherence-gate/route.ts",
+    "outcome": "gate-blocked",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The POST function has multiple critical issues requiring defensive patches: (1) Missing null check for filePath before .trim() which could throw on null/undefined, (2) Missing null check for saturation object before acce",
+    "nodeId": "node_mxu5m0co_6ls2",
+    "parentId": "node_mxu5ktxn_voh3",
+    "generation": 2,
+    "accuracyScore": 0.4944,
+    "reason": "Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change). | PASS_TO_PASS regression: v1:gate-chain: Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change).",
+    "patchCount": 6,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DARLEK_CAAN",
+      "targetFile": "src/app/api/evolution/coherence-gate/route.ts",
+      "patchApplied": true,
+      "isResolved": false,
+      "verdict": "FAIL",
+      "safetyScore": 80,
+      "nodeScore": 0.4944,
+      "regressionSummary": {
+        "passToPass": 8,
+        "failToPass": 0,
+        "regressions": 1,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0.1111,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "11288 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "fail",
+            "transition": "PASS_TO_FAIL",
+            "detail": "Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change)."
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [FAIL] src/app/api/evolution/coherence-gate/route.ts: PASS_TO_PASS=8, FAIL_TO_PASS=0, REGRESSIONS=1, RESOLVED=NO, NODE_SCORE=0.49",
+      "generatedAt": "2026-12-19T08:27:17.432Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-19T08:26:22.476Z",
+    "filePath": "craighckby-stack/loop-v2:adapters/languages/go_adapter/adapter.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] null/finite/type guard validation",
+    "nodeId": "node_mxu5ktxn_voh3",
+    "parentId": "legacy_node_11",
+    "generation": 1,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:20:37.304Z",
     "filePath": "src/app/api/evolution/auto-test/route.ts",
     "outcome": "patch-failed",

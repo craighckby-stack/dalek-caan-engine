@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxu5ktxl_2z4p",
+    "timestamp": "2026-12-19T08:26:22.473Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "adapters/languages/go_adapter/adapter.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The Go adapter file has solid foundation but requires critical security, type-safety, and defensive improvements. Key issues: (1) Missing input validation on worktree parameter can cause crashes; (2) No exception handling for file system operations; (3) Empty strategies() should log skipped state per spec; (4) Missing docstrings for class; (5) Need to enforce Go module conventions; (6) Security: rglob can leak with s",
+    "patternsLearned": [
+      "null/finite/type guard validation"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu5bgbq_skvd",
     "timestamp": "2026-12-19T08:19:04.934Z",
     "sourceRepo": "craighckby-stack/loop-v2",

@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "safeMode": false,
-  "safeModeReason": "Triggered by internal coherence gate violations at high entropy states.",
-  "safeModeTrippedAt": null,
+  "safeMode": true,
+  "safeModeReason": "Crash budget exhausted (3x gate): src/app/api/evolution/coherence-gate/route.ts: Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change). | PASS_TO_PASS regression: v1:gate-chain: Blocked convergent defensive no-op (2 net guard additions across 11 lines w",
+  "safeModeTrippedAt": "2026-12-19T08:27:17.434Z",
   "consecutiveAuthFailures": 0,
   "crashCounts": {
-    "typecheck": 0,
+    "typecheck": 1,
     "lint": 0,
     "runtime": 0,
     "llm": 1,
-    "gate": 2,
+    "gate": 3,
     "auth": 0
   },
-  "lastCrashClass": "llm",
-  "lastCrashMessage": "All external LLM providers failed for src/app/api/evolution/coherence-gate/route.ts",
+  "lastCrashClass": "typecheck",
+  "lastCrashMessage": "src/app/api/evolution/harvest-self/route.ts: src/app/api/evolution/harvest-self/route.ts(60,26): error TS18048: 'token' is possibly 'undefined'.",
   "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
@@ -82,6 +82,24 @@
       "consecutiveNoOps": 1,
       "lockedUntilMs": 1797668737302,
       "lastTouchedMs": 1797668437302
+    },
+    "src/app/api/evolution/coherence-gate/route.ts": {
+      "filePath": "src/app/api/evolution/coherence-gate/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797669137432,
+      "lastTouchedMs": 1797668837432
+    },
+    "src/app/api/evolution/debate/route.ts": {
+      "filePath": "src/app/api/evolution/debate/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797669206477,
+      "lastTouchedMs": 1797668906477
+    },
+    "src/app/api/evolution/harvest-self/route.ts": {
+      "filePath": "src/app/api/evolution/harvest-self/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797669256807,
+      "lastTouchedMs": 1797668956807
     }
   },
   "maxSaturationLockMs": 86400000

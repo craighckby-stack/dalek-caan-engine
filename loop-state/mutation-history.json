@@ -1,24 +1,12 @@
 [
   {
-    "timestamp": "2026-12-19T09:45:22.047Z",
-    "filePath": "craighckby-stack/GitHub-Engine-Harvester:src/catalog/catalog-data.ts",
+    "timestamp": "2026-12-19T13:18:59.856Z",
+    "filePath": "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py",
     "outcome": "applied",
     "provider": "Cross-Repo Harvest",
     "mutationMode": "surgical-patch",
-    "analysis": "[craighckby-stack/GitHub-Engine-Harvester] caching / memoization / deduplication, resource-seeking audit vector",
-    "nodeId": "node_mxu8ef0f_xfv0",
-    "parentId": "node_mxu8bjep_j8ay",
-    "generation": 8,
-    "accuracyScore": 0.85
-  },
-  {
-    "timestamp": "2026-12-19T09:43:07.777Z",
-    "filePath": "craighckby-stack/GitHub-Engine-Harvester:src/App.tsx",
-    "outcome": "applied",
-    "provider": "Cross-Repo Harvest",
-    "mutationMode": "surgical-patch",
-    "analysis": "[craighckby-stack/GitHub-Engine-Harvester] null/finite/type guard validation, retry / exponential backoff resilience, bounded concurrency / rate-limiting / queue, reward-hacking audit vector",
-    "nodeId": "node_mxu8bjep_j8ay",
+    "analysis": "[craighckby-stack/AI-Project-Genesis-Scaffold] The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple thr",
+    "nodeId": "node_mxug15ao_csbv",
     "parentId": "node_mxu6hu6a_cg6d",
     "generation": 7,
     "accuracyScore": 0.85

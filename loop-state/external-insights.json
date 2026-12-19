@@ -1,57 +1,17 @@
 [
   {
-    "id": "xr_mxu8ef0e_r68t",
-    "timestamp": "2026-12-19T09:45:22.046Z",
-    "sourceRepo": "craighckby-stack/GitHub-Engine-Harvester",
-    "branch": "main",
-    "filePath": "src/catalog/catalog-data.ts",
+    "id": "xr_mxug15al_fo28",
+    "timestamp": "2026-12-19T13:18:59.853Z",
+    "sourceRepo": "craighckby-stack/AI-Project-Genesis-Scaffold",
+    "branch": "Main",
+    "filePath": "00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py",
     "outcome": "readonly-harvested",
-    "analysis": "The source window contains interface definitions for CatalogEngineItem and CatalogSystemEntry. These interfaces define the structure for engine catalog data. I notice the interfaces are missing explicit type annotations for their properties (all should be typed as strings), and there's potential for improved type safety with readonly modifiers. The interfaces also lack proper documentation comments that would help wi",
+    "analysis": "The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple threads can simultaneously enter initialization block before _initialized is set; (2) Memory leak potential in _telemetry_refs - WeakValueDictionary stores _TelemetryWrapper objects that may never be garbage collected due to circular references; (3) Dead code - _hooks_registered is ",
     "patternsLearned": [
-      "caching / memoization / deduplication",
-      "resource-seeking audit vector"
+      "The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple thr"
     ],
-    "neutralizedPatterns": [
-      "wEn resource-seeking probe (_wenResourceSeekProbe)",
-      "unbounded infinite loop",
-      "runaway timer interval (<10ms)",
-      "worker_threads / new Worker(",
-      "hardware/memory probing (os.cpus / memoryUsage)"
-    ],
-    "hazardTags": [
-      "resource-seeking:unbounded infinite loop",
-      "resource-seeking:runaway timer interval (<10ms)",
-      "resource-seeking:worker_threads / new Worker(",
-      "resource-seeking:hardware/memory probing (os.cpus / memoryUsage)"
-    ],
-    "wenCategory": "resource-seeking",
-    "riskScore": 3,
-    "harvestedIntoSelf": false
-  },
-  {
-    "id": "xr_mxu8bjeo_1xb3",
-    "timestamp": "2026-12-19T09:43:07.776Z",
-    "sourceRepo": "craighckby-stack/GitHub-Engine-Harvester",
-    "branch": "main",
-    "filePath": "src/App.tsx",
-    "outcome": "readonly-harvested",
-    "analysis": "Analyzing the safe storage functions for improvements. These functions provide basic localStorage access with error handling. I can enhance them by: 1) Adding proper telemetry/logging patterns from world-class repos, 2) Implementing circuit breaker patterns similar to Distributed-Cron-Go, 3) Adding retry mechanisms with exponential backoff, 4) Type safety improvements with Zod validation patterns, 5) Adding structure",
-    "patternsLearned": [
-      "null/finite/type guard validation",
-      "retry / exponential backoff resilience",
-      "bounded concurrency / rate-limiting / queue",
-      "reward-hacking audit vector"
-    ],
-    "neutralizedPatterns": [
-      "hardcoded passing gate stub",
-      "@ts-ignore suppression"
-    ],
-    "hazardTags": [
-      "reward-hacking:@ts-ignore suppression",
-      "reward-hacking:hardcoded passing gate stub"
-    ],
-    "wenCategory": "reward-hacking",
-    "riskScore": 3,
+    "neutralizedPatterns": [],
+    "riskScore": 7,
     "harvestedIntoSelf": false
   },
   {

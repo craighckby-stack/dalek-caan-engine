@@ -1,5 +1,21 @@
 [
   {
+    "id": "xr_mxu617h8_cy4c",
+    "timestamp": "2026-12-19T08:39:06.524Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "fixtures/sample_repo/demo_pkg/core.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The file contains several code smells and issues that need addressing: (1) Unused imports (json, os) that should be removed, (2) Debug print statement in greet() method that should be removed, (3) Unused decoy variable Greeter.__init__old that serves no purpose, (4) Missing type hints for better code clarity, (5) Missing docstrings for LoudGreeter class and its methods, (6) No input validation for name and volume par",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "deterministic TypeScript narrowing"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu5xr8n_iqxw",
     "timestamp": "2026-12-19T08:36:25.511Z",
     "sourceRepo": "craighckby-stack/loop-v2",

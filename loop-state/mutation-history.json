@@ -1,5 +1,17 @@
 [
   {
+    "timestamp": "2026-12-19T08:48:01.197Z",
+    "filePath": "craighckby-stack/loop-v2:gates/__init__.py",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[craighckby-stack/loop-v2] The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating s",
+    "nodeId": "node_mxu6co18_v6io",
+    "parentId": "node_mxu68fmn_mncq",
+    "generation": 5,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T08:44:43.679Z",
     "filePath": "craighckby-stack/loop-v2:fixtures/sample_repo/tests/test_core.py",
     "outcome": "applied",

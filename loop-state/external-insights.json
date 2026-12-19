@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxu6co15_bopb",
+    "timestamp": "2026-12-19T08:48:01.193Z",
+    "sourceRepo": "craighckby-stack/loop-v2",
+    "branch": "main",
+    "filePath": "gates/__init__.py",
+    "outcome": "readonly-harvested",
+    "analysis": "The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating system. It currently exports three items from `gates.test_gate`: `GateRun`, `baseline`, and `evaluate`. **Analysis & Improvement Opportunities:** 1. **Documentation Gap**: The module docstring exists but could be expanded with architectural context, linking to the broader `loop-v2",
+    "patternsLearned": [
+      "The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating s"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 5,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu68fml_zf56",
     "timestamp": "2026-12-19T08:44:43.677Z",
     "sourceRepo": "craighckby-stack/loop-v2",

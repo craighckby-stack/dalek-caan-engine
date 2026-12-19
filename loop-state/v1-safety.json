@@ -52,6 +52,12 @@
       "consecutiveNoOps": 1,
       "lockedUntilMs": 1797658785967,
       "lastTouchedMs": 1797658485967
+    },
+    "metadata.json": {
+      "filePath": "metadata.json",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797658989641,
+      "lastTouchedMs": 1797658689641
     }
   },
   "maxSaturationLockMs": 86400000

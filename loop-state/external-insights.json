@@ -1,5 +1,25 @@
 [
   {
+    "id": "xr_mxtzj6o8_9f0v",
+    "timestamp": "2026-12-19T05:37:07.976Z",
+    "sourceRepo": "connor4312/cockatiel",
+    "branch": "master",
+    "filePath": "src/backoff/ConstantBackoff.test.ts",
+    "outcome": "readonly-harvested",
+    "analysis": "Analyzing the test file for ConstantBackoff reveals several issues requiring attention. The test file imports expectDurations from a .js file (Backf-off.test.js) which may indicate inconsistent module resolution. The test only verifies basic duration return but lacks boundary condition testing, async behavior validation, and edge case coverage. Integration opportunities exist with patterns from the user's extensive t",
+    "patternsLearned": [
+      "null/finite/type guard validation",
+      "retry / exponential backoff resilience"
+    ],
+    "neutralizedPatterns": [
+      "@ts-ignore suppression",
+      "hardcoded passing gate stub"
+    ],
+    "wenCategory": "reward-hacking",
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxtzfhut_tdun",
     "timestamp": "2026-12-19T05:34:15.845Z",
     "sourceRepo": "connor4312/cockatiel",

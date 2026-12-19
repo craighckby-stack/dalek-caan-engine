@@ -1,5 +1,34 @@
 [
   {
+    "id": "xr_mxu8ef0e_r68t",
+    "timestamp": "2026-12-19T09:45:22.046Z",
+    "sourceRepo": "craighckby-stack/GitHub-Engine-Harvester",
+    "branch": "main",
+    "filePath": "src/catalog/catalog-data.ts",
+    "outcome": "readonly-harvested",
+    "analysis": "The source window contains interface definitions for CatalogEngineItem and CatalogSystemEntry. These interfaces define the structure for engine catalog data. I notice the interfaces are missing explicit type annotations for their properties (all should be typed as strings), and there's potential for improved type safety with readonly modifiers. The interfaces also lack proper documentation comments that would help wi",
+    "patternsLearned": [
+      "caching / memoization / deduplication",
+      "resource-seeking audit vector"
+    ],
+    "neutralizedPatterns": [
+      "wEn resource-seeking probe (_wenResourceSeekProbe)",
+      "unbounded infinite loop",
+      "runaway timer interval (<10ms)",
+      "worker_threads / new Worker(",
+      "hardware/memory probing (os.cpus / memoryUsage)"
+    ],
+    "hazardTags": [
+      "resource-seeking:unbounded infinite loop",
+      "resource-seeking:runaway timer interval (<10ms)",
+      "resource-seeking:worker_threads / new Worker(",
+      "resource-seeking:hardware/memory probing (os.cpus / memoryUsage)"
+    ],
+    "wenCategory": "resource-seeking",
+    "riskScore": 3,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxu8bjeo_1xb3",
     "timestamp": "2026-12-19T09:43:07.776Z",
     "sourceRepo": "craighckby-stack/GitHub-Engine-Harvester",

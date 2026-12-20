@@ -25,11 +25,17 @@ import {
   buildDgmLineageSummaryFromEntries,
   buildLocalDependencyContext,
   computeDgmSelectionWeight,
+  computeProposalModeStats,
   formatMutationLearningContext,
   getDgmLineageSummary,
   loadMutationHistory,
   recordMutationOutcome,
 } from './mutation-history';
+import {
+  autoSearchWeb,
+  buildSearchQueryFromContext,
+  formatWebSearchContext,
+} from './web-search';
 import { buildEvaluationReportV2 } from './evaluation-report';
 import {
   evaluateBehaviouralBenchmark,
@@ -535,6 +541,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
   // then balance least-recently-touched rotation with DGM lineage selection weight (score_child_prop).
   const saturationMap = safety.state.fileSaturation;
   const historyEntries = loadMutationHistory(projectRoot);
+  const proposalModeStats = computeProposalModeStats(historyEntries);
   const lineageForOrdering = buildDgmLineageSummaryFromEntries(historyEntries);
   const fileLineageWeight = new Map<string, number>();
   for (const node of lineageForOrdering.recentNodes) {
@@ -650,7 +657,32 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     const depContext = buildLocalDependencyContext(projectRoot, relPath);
     const learningContext = formatMutationLearningContext(relPath, projectRoot);
     const crossRepoContext = formatCrossRepoLearningContext(projectRoot);
-    const contextHeader = [depContext, learningContext, crossRepoContext].filter(Boolean).join('\n\n');
+    let webSearchContext = '';
+    const recentTargetFailure = historyEntries.find(
+      (h) =>
+        h.filePath === relPath &&
+        (h.outcome === 'tsc-failed' || h.outcome === 'patch-failed' || h.outcome === 'gate-blocked') &&
+        h.reason
+    );
+    if (!dryRun && externalLlmAvailable && recentTargetFailure?.reason) {
+      const errQuery = buildSearchQueryFromContext({
+        filePath: relPath,
+        errorText: recentTargetFailure.reason,
+      });
+      if (errQuery) {
+        const hits = await autoSearchWeb(errQuery, {
+          maxResults: 3,
+          sources: ['duckduckgo', 'github', 'stackoverflow'],
+          timeoutMs: 3000,
+        });
+        if (hits.length > 0) {
+          webSearchContext = formatWebSearchContext(hits, errQuery);
+        }
+      }
+    }
+    const contextHeader = [depContext, learningContext, crossRepoContext, webSearchContext]
+      .filter(Boolean)
+      .join('\n\n');
 
     let systemPrompt = '';
     let userPrompt = '';
@@ -751,6 +783,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       hallucinationLevel: effectiveHallucination,
       rejectionCount: noOpCount,
       cycleIndex: cycleIdx,
+      modeStats: proposalModeStats,
     });
     const modeDirective = getProposalModeDirective(proposalMode);
 

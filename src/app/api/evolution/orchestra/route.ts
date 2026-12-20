@@ -9,6 +9,11 @@ import {
   hallucinationToTemperature,
   hallucinationToTopP,
 } from '@/lib/v1/temperature';
+import {
+  autoSearchWeb,
+  formatWebSearchContext,
+  type WebSearchResult,
+} from '@/lib/v1/web-search';
 
 const now = () => new Date().toISOString();
 
@@ -137,13 +142,28 @@ export async function POST(req: NextRequest) {
       message: `Orchestra started — mode: ${mode}, rounds: ${effectiveRounds}, topic: "${cleanTopic.slice(0, 60)}${cleanTopic.length > 60 ? '...' : ''}"`,
     });
 
+    const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
+    let webSources: WebSearchResult[] = [];
+    let webSearchBlock = '';
+    if (enableWebSearch) {
+      webSources = await autoSearchWeb(cleanTopic, { maxResults: 5, timeoutMs: 4000 });
+      if (webSources.length > 0) {
+        webSearchBlock = `\n\n${formatWebSearchContext(webSources, cleanTopic)}`;
+        logs.push({
+          timestamp: now(),
+          type: 'info',
+          message: `Auto web search retrieved ${webSources.length} reference(s) (${Array.from(new Set(webSources.map((w) => w.source))).join(', ')}).`,
+        });
+      }
+    }
+
     if (mode === 'parallel') {
       for (const agent of agents) {
         logs.push({ timestamp: now(), type: 'call', agent: agent.name, message: `Initiating ${agent.name} analysis...` });
       }
 
       const callAgent = async (agent: (typeof agents)[number]): Promise<AgentCallResult> => {
-        const userPrompt = `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}\n\nProvide your analysis. Be specific, insightful, and substantive. Do not merely summarize — deliver genuine analytical value.`;
+        const userPrompt = `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive. Do not merely summarize — deliver genuine analytical value.`;
         const result = await callLlm({
           systemPrompt: `${agent.systemInstruction}\n\n${hallucinationDirective}`,
           userPrompt,
@@ -227,6 +247,7 @@ logs.push({
         latencyMs: r.latencyMs,
       })),
       logs,
+      webSources,
       summary: `${respondedCount}/${agents.length} agents responded in parallel mode.`,
     });
   }
@@ -275,8 +296,8 @@ logs.push({
 
         const currentPrompt =
           round === 1
-            ? `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}\n\nProvide your analysis. Be specific, insightful, and substantive.`
-            : `The orchestra is in debate mode, Round ${round}/${effectiveRounds}.\n\nORIGINAL TOPIC:\n${cleanTopic}\n\n--- YOUR TURN (${agent.name}, Round ${round}) ---\nReview the prior discussion and respond substantively as ${agent.name}.`;
+            ? `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive.`
+            : `The orchestra is in debate mode, Round ${round}/${effectiveRounds}.\n\nORIGINAL TOPIC:\n${cleanTopic}${webSearchBlock}\n\n--- YOUR TURN (${agent.name}, Round ${round}) ---\nReview the prior discussion and respond substantively as ${agent.name}.`;
 
         contents.push({ role: 'user', parts: [{ text: currentPrompt }] });
 
@@ -354,6 +375,7 @@ logs.push({
       topic: cleanTopic,
       turns: debateTurns,
       logs,
+      webSources,
       rounds: effectiveRounds,
       summary: `Debate complete — ${effectiveRounds} rounds with ${agents.length} agents (${totalResponded} responses).`,
     });

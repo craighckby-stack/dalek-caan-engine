@@ -22,6 +22,12 @@ import {
   encodeRepoFilePath,
   encodeBranchRef,
 } from '@/lib/github-validation';
+import {
+  autoSearchWeb,
+  formatWebSearchContext,
+  shouldAutoSearch,
+  type WebSearchResult,
+} from '@/lib/v1/web-search';
 
 const DEFAULT_GITHUB_FILE_SIZE_LIMIT = 10 * 1024 * 1024; // 10MB
 const GITHUB_API_TIMEOUT_MS = 15000; // 15 seconds
@@ -337,6 +343,17 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
       }
     }
 
+    const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch;
+    let webSources: WebSearchResult[] = [];
+    let webSearchContext = '';
+    if (enableWebSearch !== false && (enableWebSearch === true || shouldAutoSearch(message))) {
+      const searchQuery = message.trim().slice(0, 160);
+      webSources = await autoSearchWeb(searchQuery, { maxResults: 5, timeoutMs: 4000 });
+      if (webSources.length > 0) {
+        webSearchContext = `\n\n${formatWebSearchContext(webSources, searchQuery)}`;
+      }
+    }
+
     const setupComplete = stateObj.setupComplete === true;
     const evolutionCycle = typeof stateObj.evolutionCycle === 'number' ? stateObj.evolutionCycle : 0;
     const contextInfo = `State: ${setupComplete ? 'OPERATIONAL' : 'SETUP'} | Cycle: ${evolutionCycle} | Repo: ${owner || 'unknown'}/${repo || 'unknown'} | Branch: ${branch || 'unknown'}`;
@@ -345,7 +362,7 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
         ? `\n\nOPERATOR CHAT DIRECTIVE:\n${scrubSectionMarkers(customSystemPrompt.trim().slice(0, 1500))}`
         : '';
 
-    const enhancedSystemPrompt = `${DALEK_CAAN_SYSTEM_PROMPT}${customDirective}\n\n${hallucinationDirective}\n\n${contextInfo}${systemContext ? `\n\n${systemContext}` : ''}`;
+    const enhancedSystemPrompt = `${DALEK_CAAN_SYSTEM_PROMPT}${customDirective}\n\n${hallucinationDirective}\n\n${contextInfo}${systemContext ? `\n\n${systemContext}` : ''}${webSearchContext}`;
 
     const mergedKeys = {
       ...stateKeys,
@@ -399,6 +416,7 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
       fallbackFrom: result.fallbackFrom,
       analyzedFilesCount: fetchedFilesCount,
       totalFilesInRepo: fetchedTreeCount,
+      webSources,
     });
   } catch (error) {
     console.error('Chat API error:', error);

@@ -1408,6 +1408,68 @@ async function runTests() {
       assert.equal(cleanCases.length, 1);
       assert.equal(cleanCases[0].exportName, 'add');
       assert.deepEqual(cleanCases[0].args, [2, 3]);
+
+      // Zero-key multi-source web search helpers (no network dependency in unit test)
+      const {
+        buildSearchQueryFromContext,
+        formatWebSearchContext,
+        parseDuckDuckGoLiteHtml,
+        sanitizeExternalUrl,
+        shouldAutoSearch,
+      } = await import('../src/lib/v1/web-search');
+      assert.equal(shouldAutoSearch('Please search the web for latest Next.js 16 docs'), true);
+      assert.equal(shouldAutoSearch('Error TS2339 property agent does not exist'), true);
+      assert.equal(shouldAutoSearch('hi'), false);
+      assert.equal(sanitizeExternalUrl('https://duckduckgo.com/?q=ts'), 'https://duckduckgo.com/?q=ts');
+      assert.equal(sanitizeExternalUrl('http://127.0.0.1:8080/secret'), null);
+      assert.equal(sanitizeExternalUrl('http://169.254.169.254/latest/meta-data'), null);
+      assert.equal(sanitizeExternalUrl('file:///etc/passwd'), null);
+
+      const ddgSample = `
+        <table>
+          <tr><td><a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.typescriptlang.org%2Fdocs%2F">TypeScript &amp; Docs</a></td></tr>
+          <tr><td class="result-snippet">Official <b>TypeScript</b> documentation and handbooks.</td></tr>
+        </table>
+      `;
+      const parsedDdg = parseDuckDuckGoLiteHtml(ddgSample, 3);
+      assert.equal(parsedDdg.length, 1);
+      assert.equal(parsedDdg[0].url, 'https://www.typescriptlang.org/docs/');
+      assert.equal(parsedDdg[0].title, 'TypeScript & Docs');
+      assert.equal(parsedDdg[0].snippet, 'Official TypeScript documentation and handbooks.');
+      assert.equal(parsedDdg[0].source, 'duckduckgo');
+
+      const tsQuery = buildSearchQueryFromContext({
+        errorText: "src/route.ts(12,5): error TS2339: Property 'agent' does not exist on type 'LogEntry'.",
+      });
+      assert.ok(tsQuery.includes('TS2339') && tsQuery.includes('agent'));
+      const formattedWeb = formatWebSearchContext(parsedDdg, tsQuery);
+      assert.ok(formattedWeb.includes('LIVE WEB SEARCH CONTEXT') && formattedWeb.includes('[DUCKDUCKGO]'));
+
+      // Adaptive proposal mode steers toward better-performing mode when evidence exists
+      assert.equal(
+        selectProposalMode({
+          hallucinationLevel: 50,
+          cycleIndex: 0,
+          modeStats: {
+            repair: { attempts: 4, successRate: 0.25, improved: 0 },
+            graft: { attempts: 4, successRate: 0.9, improved: 1 },
+          },
+        }),
+        'graft',
+        'Adaptive mode selection must prefer proven higher-success mode within the active regime'
+      );
+      assert.equal(
+        selectProposalMode({
+          hallucinationLevel: 50,
+          cycleIndex: 2,
+          modeStats: {
+            repair: { attempts: 4, successRate: 0.25, improved: 0 },
+            graft: { attempts: 4, successRate: 0.9, improved: 1 },
+          },
+        }),
+        'removal',
+        'Every 3rd cycle must still explore the rotation rather than collapsing onto one mode'
+      );
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

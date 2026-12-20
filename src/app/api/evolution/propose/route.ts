@@ -22,6 +22,11 @@ import {
   resolveWenCategory,
 } from '@/lib/v1/wen-disruption';
 import { buildEvaluationReportV2 } from '@/lib/v1/evaluation-report';
+import {
+  autoSearchWeb,
+  buildSearchQueryFromContext,
+  formatWebSearchContext,
+} from '@/lib/v1/web-search';
 import type { V1CounterPatchSummary, WenDisruptionCategory } from '@/lib/types';
 
 export const maxDuration = 120;
@@ -235,6 +240,27 @@ export async function POST(req: NextRequest) {
       ? `\n\nOPERATOR DIRECTIVE:\n${sanitizedOperatorDirective}`
       : '';
 
+    let webSearchContextStr = '';
+    const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
+    if (enableWebSearch && !genesisMode) {
+      const latestErr =
+        validRejections.length > 0 ? String(validRejections[0].reason || '') : undefined;
+      const searchQuery = buildSearchQueryFromContext({
+        filePath,
+        errorText: latestErr,
+      });
+      if (searchQuery) {
+        const searchHits = await autoSearchWeb(searchQuery, {
+          maxResults: 3,
+          sources: ['duckduckgo', 'github', 'stackoverflow'],
+          timeoutMs: 3000,
+        });
+        if (searchHits.length > 0) {
+          webSearchContextStr = `\n\n${formatWebSearchContext(searchHits, searchQuery)}`;
+        }
+      }
+    }
+
     let proposeSystemPrompt = '';
     let userPrompt = '';
 
@@ -261,7 +287,7 @@ Do NOT attempt to rewrite the entire file. Inspect the AST-extracted section win
 
 File path: ${filePath}`;
 
-      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
+      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}${webSearchContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
     } else {
       proposeSystemPrompt = genesisMode
         ? `You are the DALEK CAAN Architectural Engine.
@@ -328,7 +354,7 @@ Your response MUST be in this exact JSON format (no markdown, no code fences):
 File path: ${filePath}`;
 
       const fence = fileContent.includes('```') ? '````' : '```';
-      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
+      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}${webSearchContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
     }
 
     const {

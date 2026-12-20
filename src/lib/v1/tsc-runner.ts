@@ -8,7 +8,9 @@
  * Siphoned Pattern: Structured parsing and fail-closed state management from craighckby-stack/V1.
  */
 
+import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
 
@@ -44,15 +46,19 @@ export function collectTscDiagnostics(projectRoot: string): TscSnapshot {
   }
 
   try {
+    const rootHash = crypto.createHash('sha1').update(path.resolve(projectRoot)).digest('hex').slice(0, 12);
+    const buildInfoPath = path.join(os.tmpdir(), `dalek-tsc-${rootHash}.tsbuildinfo`);
+    const baseFlags = ['--noEmit', '--pretty', 'false', '--incremental', '--tsBuildInfoFile', buildInfoPath];
+
     let command: string;
     let args: string[];
 
     if (hasBin) {
       command = tscBin;
-      args = ['--noEmit', '--pretty', 'false'];
+      args = baseFlags;
     } else {
       command = process.execPath;
-      args = [tscJs, '--noEmit', '--pretty', 'false'];
+      args = [tscJs, ...baseFlags];
     }
 
     execFileSync(/*turbopackIgnore: true*/ command, args, {

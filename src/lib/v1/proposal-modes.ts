@@ -29,15 +29,22 @@ const MODE_DIRECTIVES: Record<ProposalMode, string> = {
     'PROPOSAL MODE [GRAFT]: Adapt a proven pattern from the portfolio / global context (circuit breakers, structured parsing, telemetry hooks, typed validators) cleanly into this module.',
 };
 
+interface ProposalModeStatInput {
+  attempts: number;
+  successRate: number;
+  improved?: number;
+}
+
 interface ProposalOptions {
   hallucinationLevel: number; 
   rejectionCount?: number;
   cycleIndex?: number;
   explicitMode?: ProposalMode;
+  modeStats?: Record<string, ProposalModeStatInput>;
 }
 
-/** Evaluates the appropriate ProposalMode based on options, ensuring deterministic rotation.
- * @param options Configuration including explicit mode, cycle index, and rejection count.
+/** Evaluates the appropriate ProposalMode based on options, combining regime rotation with measured mode stats.
+ * @param options Configuration including explicit mode, cycle index, rejection count, and optional historical modeStats.
  * @returns The selected ProposalMode.
  */
 export function selectProposalMode(options: ProposalOptions): ProposalMode {
@@ -47,13 +54,33 @@ export function selectProposalMode(options: ProposalOptions): ProposalMode {
   const regime = getHallucinationRegime(options.hallucinationLevel);
   const rotation = REGIME_MODE_ROTATION[regime];
 
-  // Calculate deterministic seed: CycleIndex (default 0) + RejectionCount (default 0).
-  // Clamping to non-negative ensures mathematical determinism across environments.
   const combinedSeed = (options.cycleIndex ?? 0) + (options.rejectionCount ?? 0);
   const seed = Math.max(0, Math.floor(combinedSeed));
+  const baseChoice = rotation[seed % rotation.length];
 
-  // Select mode deterministically based on rotation length.
-  return rotation[seed % rotation.length];
+  // When sufficient measured history exists (>= 2 attempts per mode), steer toward the best-performing mode
+  // inside the active regime rotation while keeping exploration active every 3rd cycle.
+  if (options.modeStats && seed % 3 !== 2) {
+    let bestMode: ProposalMode = baseChoice;
+    let bestScore = -1;
+    let hasEnoughEvidence = false;
+    for (const candidate of rotation) {
+      const st = options.modeStats[candidate];
+      if (!st || st.attempts < 2) continue;
+      hasEnoughEvidence = true;
+      const improvedBonus = (st.improved ?? 0) > 0 ? 0.15 : 0;
+      const score = st.successRate + improvedBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestMode = candidate;
+      }
+    }
+    if (hasEnoughEvidence && bestScore > (options.modeStats[baseChoice]?.successRate ?? 0.5)) {
+      return bestMode;
+    }
+  }
+
+  return baseChoice;
 }
 
 /**

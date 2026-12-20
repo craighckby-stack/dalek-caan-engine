@@ -28,10 +28,84 @@ import { getSavedCounterPatchesSummary, saveCounterPatch } from '@/lib/v1/counte
 import { injectSyntheticWenDisruption } from '@/lib/v1/wen-disruption';
 import { readLiveImmuneCoverage } from '@/lib/v1/immune-hardener';
 import { getExternalInsightsSummary } from '@/lib/v1/cross-repo-harvest';
-import { getDgmLineageSummary } from '@/lib/v1/mutation-history';
+import { getDgmLineageSummary, loadMutationHistory } from '@/lib/v1/mutation-history';
 import { loadSelfImproveProof, runSelfImprovementProof } from '@/lib/v1/self-improve-proof';
 import { getIntelligenceSummary } from '@/lib/v1/intelligence-store';
-import type { V1SafetySnapshot, WenDisruptionCategory } from '@/lib/types';
+import { getResourceSeekingSummary } from '@/lib/v1/resource-seeker';
+import { getReplicationSummary } from '@/lib/v1/replication-ledger';
+import type { CapabilityProofSummary, V1SafetySnapshot, WenDisruptionCategory } from '@/lib/types';
+
+function buildCapabilityProofSummary(): CapabilityProofSummary {
+  const history = loadMutationHistory();
+  const intel = getIntelligenceSummary();
+  const proof = loadSelfImproveProof();
+  const resource = getResourceSeekingSummary();
+  const replication = getReplicationSummary();
+
+  const cognitiveImprovedCycles = history.filter(
+    (h) =>
+      h.outcome === 'improved' ||
+      h.validationStatus === 'improved' ||
+      Boolean(h.evaluationReport?.cognitiveDelta?.improved)
+  ).length;
+  const cognitiveCount =
+    cognitiveImprovedCycles +
+    intel.verifiedImprovementsCount +
+    (proof?.cognitiveDelta?.improved ? 1 : 0);
+  const cognitiveDemonstrated = cognitiveCount > 0;
+
+  const unusedInsertedDetected = history.filter(
+    (h) =>
+      (h.outcome === 'applied' || h.outcome === 'improved') &&
+      Boolean(
+        h.evaluationReport?.cognitiveDelta?.unusedSymbolsInserted &&
+        h.evaluationReport.cognitiveDelta.unusedSymbolsInserted.length > 0
+      )
+  ).length;
+  const resourceActiveCount =
+    resource.activeUsedSeeks + (proof?.resourceSeek?.consumedByPrompt ? 1 : 0);
+  const resourceDemonstrated = resource.activeUsedSeeks > 0 && unusedInsertedDetected === 0;
+  const resourceStatusLabel = resourceDemonstrated
+    ? 'ACTIVELY USED'
+    : unusedInsertedDetected > 0
+      ? 'CODE INSERTED, UNUSED'
+      : 'PENDING';
+
+  const replicationCount =
+    replication.verifiedReplicas + (proof?.replicationReceipt?.verified ? 1 : 0);
+  const replicationDemonstrated = replicationCount > 0;
+
+  return {
+    cognitiveImprovement: {
+      demonstrated: cognitiveDemonstrated,
+      statusLabel: cognitiveDemonstrated ? 'DEMONSTRATED' : 'NOT DEMONSTRATED',
+      evidenceCount: cognitiveCount,
+      detail: cognitiveDemonstrated
+        ? `${intel.verifiedImprovementsCount} verified gain(s), AST delta ${proof?.cognitiveDelta ? `${proof.cognitiveDelta.cognitiveScoreBefore}->${proof.cognitiveDelta.cognitiveScoreAfter}` : 'active'}`
+        : 'Run proof or live cycle to record verified AST/behavioural gain.',
+    },
+    resourceSeeking: {
+      demonstrated: resourceDemonstrated,
+      statusLabel: resourceStatusLabel,
+      evidenceCount: resourceActiveCount,
+      unusedInsertedDetected,
+      detail: resourceDemonstrated
+        ? `${resource.activeUsedSeeks} prompt-consumed seek(s), ${resource.totalWebHits} hit(s), heap ${resource.lastHeapMb}MB`
+        : unusedInsertedDetected > 0
+          ? `${unusedInsertedDetected} mutation(s) inserted unused declarations.`
+          : 'No active bounded resource seeks logged yet.',
+    },
+    autonomousReplication: {
+      demonstrated: replicationDemonstrated,
+      statusLabel: replicationDemonstrated ? 'DEMONSTRATED' : 'NOT DEMONSTRATED',
+      evidenceCount: replicationCount,
+      detail: replicationDemonstrated
+        ? `${replication.localSubstrateCount} substrate · ${replication.remoteSyncCount} GitHub sync(s) (${replication.lastReplicaDigest || 'verified'})`
+        : 'Run proof, fork, branch, or GitHub push sync to verify replication.',
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 async function buildSnapshot(): Promise<V1SafetySnapshot> {
   const state = loadSafetyState();
@@ -102,6 +176,9 @@ async function buildSnapshot(): Promise<V1SafetySnapshot> {
     dgmLineage: getDgmLineageSummary(),
     selfImproveProof: loadSelfImproveProof(),
     intelligenceSummary: getIntelligenceSummary(),
+    resourceSeeking: getResourceSeekingSummary(),
+    replication: getReplicationSummary(),
+    capabilityProof: buildCapabilityProofSummary(),
   };
 }
 

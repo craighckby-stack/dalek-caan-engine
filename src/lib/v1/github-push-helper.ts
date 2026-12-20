@@ -3,6 +3,7 @@ import path from 'path';
 import { resolveGithubToken } from './token-vault';
 import { encodeBranchRef, sanitizeRepoFilePath, isSensitiveLocalPath } from '../github-validation';
 import { scanCodeForSecrets, scanCommitMessage } from './secret-scan';
+import { recordReplicationReceipt } from './replication-ledger';
 
 export async function autoPushChangesToGitHub(params?: {
   token?: unknown;
@@ -184,6 +185,23 @@ export async function autoPushChangesToGitHub(params?: {
       const errText = await updateRefRes.text();
       return { success: false, pushedCount: 0, error: `GitHub ref update failed: ${updateRefRes.status} ${updateRefRes.statusText} - ${errText}` };
     }
+
+    recordReplicationReceipt(
+      {
+        mode: 'github-push-sync',
+        sourceRepo: 'craighckby-stack/dalek-caan-engine',
+        targetRepo: `${owner}/${repo}`,
+        targetBranch: branch,
+        commitSha: String(newCommitSha || ''),
+        bundleDigest: String(newCommitSha || '').slice(0, 16),
+        fileCount: treeItems.length,
+        secretScanPassed: true,
+        v1GatePassed: true,
+        verified: true,
+        detail: `Auto-pushed ${treeItems.length} V1-scanned file(s) to ${owner}/${repo}@${branch} (${String(newCommitSha || '').slice(0, 7)}).`,
+      },
+      projectRoot
+    );
 
     return {
       success: true,

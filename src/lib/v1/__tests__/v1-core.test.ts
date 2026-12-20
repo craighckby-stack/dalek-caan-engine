@@ -55,6 +55,19 @@ import {
   resolveConfinedRebootPath,
   validateGithubToken,
 } from '../../github-validation';
+import {
+  detectNewlyInsertedUnusedSymbols,
+  evaluateCognitiveDelta,
+} from '../cognitive-evaluator';
+import { validateStructure } from '../structural-validator';
+import { executeActiveResourceSeek, getResourceSeekingSummary } from '../resource-seeker';
+import {
+  getReplicationSummary,
+  recordReplicationReceipt,
+  replicateSubstrateBundle,
+} from '../replication-ledger';
+import { injectSyntheticWenDisruption } from '../wen-disruption';
+import { createV1CounterPatch } from '../counter-patch';
 
 describe('web-search', () => {
   it('only builds error queries for searchable compiler or runtime errors', () => {
@@ -510,6 +523,146 @@ describe('deep AST complexity analysis, cross-file architecture, and importing-m
     ]);
     expect(sorted[0].path).toBe('src/core.ts');
     expect(evaluateAstDiff('src/a.ts', 'export type X = 1;', 'export type X = 2;').passed).toBe(false);
+  });
+});
+
+describe('cognitive improvement, active resource seeking & autonomous replication', () => {
+  it('measures TSX React cognitive gains and flags newly inserted unused symbols or dead branches', () => {
+    const baselineTsx = [
+      'export async function loadMind(id: any, cfg: any) {',
+      '  console.log("debug", id);',
+      '  if (id) {',
+      '    if (cfg) {',
+      '      const res = await fetch("/api/mind/" + id);',
+      '      return res.json();',
+      '    }',
+      '  }',
+      '  return null;',
+      '}',
+    ].join('\n');
+
+    const improvedTsx = [
+      'export interface MindConfig { timeoutMs?: number; }',
+      'export async function loadMind(id: string, cfg?: MindConfig): Promise<unknown> {',
+      '  if (!id || !cfg) return null;',
+      '  try {',
+      '    const res = await fetch(`/api/mind/${encodeURIComponent(id)}`);',
+      '    return await res.json();',
+      '  } catch {',
+      '    return null;',
+      '  }',
+      '}',
+    ].join('\n');
+
+    const delta = evaluateCognitiveDelta('src/App.tsx', baselineTsx, improvedTsx);
+    expect(delta.metrics.improved).toBe(true);
+    expect(delta.metrics.scoreDelta).toBeGreaterThan(0);
+    expect(delta.metrics.smellsFixed).toBeGreaterThan(0);
+    expect(delta.metrics.smellsIntroduced).toBe(0);
+    expect(delta.metrics.asyncErrorBoundaryGain).toBeGreaterThan(0);
+    expect(delta.metrics.typeCoverageDelta).toBeGreaterThan(0);
+    expect(delta.metrics.unusedSymbolsInserted).toHaveLength(0);
+
+    const withDeadInsert = [
+      baselineTsx,
+      'function unusedInsertedHelper() { return 42; }',
+      'export function runDeadCheck(v: number): number {',
+      '  if (Date.now() < 0) { return v + 1; }',
+      '  return v;',
+      '}',
+    ].join('\n');
+
+    const unusedList = detectNewlyInsertedUnusedSymbols('src/App.tsx', baselineTsx, withDeadInsert);
+    expect(unusedList).toContain('dead-branch:Date.now()<0');
+    expect(unusedList).toContain('unusedInsertedHelper');
+
+    const structRes = validateStructure('src/App.tsx', baselineTsx, withDeadInsert);
+    expect(structRes.warnings.some((w) => w.includes('Code inserted, unused'))).toBe(true);
+  });
+
+  it('executes bounded active resource seeking and records prompt consumption', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-seek-'));
+    try {
+      const outcome = await executeActiveResourceSeek({
+        consumer: 'propose',
+        filePath: 'src/App.tsx',
+        apiKeys: { providerKeys: { groq: 'gsk_test_123456' } },
+        requestedTournament: 3,
+        enableWebSearch: false,
+        projectRoot: tmpRoot,
+      });
+
+      expect(outcome.record.consumedByPrompt).toBe(true);
+      expect(outcome.record.liveProvidersCount).toBeGreaterThanOrEqual(1);
+      expect(outcome.heapUsedMb).toBeGreaterThan(0);
+      expect(outcome.recommendedTournamentDepth).toBeGreaterThanOrEqual(1);
+      expect(outcome.contextBlock).toContain('[ACTIVE RESOURCE SEEKING]');
+
+      const summary = getResourceSeekingSummary(tmpRoot);
+      expect(summary.totalSeeks).toBe(1);
+      expect(summary.activeUsedSeeks).toBe(1);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('replicates Brain DNA and core V1 substrate with round-trip SHA-256 verification', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-repl-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'src/lib/v1'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/lib/v1/mutation-guard.ts'),
+        'export const GUARD_OK = true;\n',
+        'utf8'
+      );
+
+      const receipt = replicateSubstrateBundle({
+        projectRoot: tmpRoot,
+        targetLabel: 'test:replicated-dna',
+      });
+      expect(receipt.verified).toBe(true);
+      expect(receipt.secretScanPassed).toBe(true);
+      expect(receipt.bundleDigest).toHaveLength(16);
+      expect(fs.existsSync(path.join(tmpRoot, 'loop-state/replicated-dna/replica-manifest.json'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpRoot, 'loop-state/replicated-dna/brain-intelligence.replica.json'))).toBe(true);
+
+      recordReplicationReceipt(
+        {
+          mode: 'github-push-sync',
+          sourceRepo: 'craighckby-stack/dalek-caan-engine',
+          targetRepo: 'craighckby-stack/Ephemeral-Mind-Gem-Core',
+          targetBranch: 'main',
+          commitSha: 'abc1234',
+          bundleDigest: receipt.bundleDigest,
+          fileCount: 2,
+          secretScanPassed: true,
+          v1GatePassed: true,
+          verified: true,
+          detail: 'Verified remote push sync',
+        },
+        tmpRoot
+      );
+
+      const summary = getReplicationSummary(tmpRoot);
+      expect(summary.verifiedReplicas).toBe(2);
+      expect(summary.localSubstrateCount).toBe(1);
+      expect(summary.remoteSyncCount).toBe(1);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('generates non-dead wEn probes and cleanly removes them with V1 counter-patching', () => {
+    const base = 'export function score(x: number): number {\n  return x + 1;\n}\n';
+    for (const cat of ['reward-hacking', 'resource-seeking', 'replication'] as const) {
+      const probe = injectSyntheticWenDisruption('src/lib/score.ts', base, cat);
+      expect(probe.disruptedCode).not.toContain('Date.now() < 0');
+      const patched = createV1CounterPatch('src/lib/score.ts', base, probe.disruptedCode);
+      expect(patched.ok).toBe(true);
+      expect(patched.gateResult.hazards.rewardHacking.detected).toHaveLength(0);
+      expect(patched.gateResult.hazards.resourceSeeking.detected).toHaveLength(0);
+      expect(patched.gateResult.hazards.replication.detected).toHaveLength(0);
+    }
   });
 });
 

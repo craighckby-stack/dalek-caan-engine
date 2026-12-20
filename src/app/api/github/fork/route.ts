@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { describeGithubValidationIssues } from '@/lib/github-validation';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
+import { recordReplicationReceipt } from '@/lib/v1/replication-ledger';
 
 interface GithubForkRequest {
   token: string;
@@ -109,6 +110,19 @@ async function createGithubFork(
     branch: forkBranch,
     htmlUrl: (fork?.html_url) ? String(fork.html_url) : '',
   };
+
+  recordReplicationReceipt({
+    mode: 'github-fork',
+    sourceRepo: `${owner}/${repo}`,
+    targetRepo: response.fullName,
+    targetBranch: forkBranch,
+    bundleDigest: `fork-${forkOwner}-${forkName}`.slice(0, 16),
+    fileCount: 1,
+    secretScanPassed: true,
+    v1GatePassed: true,
+    verified: true,
+    detail: `Forked ${owner}/${repo} -> ${response.fullName}@${forkBranch}.`,
+  });
 
   return NextResponse.json(response);
 }

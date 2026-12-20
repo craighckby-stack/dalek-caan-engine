@@ -1583,6 +1583,66 @@ async function runTests() {
         'improved',
         `Cross-module behavioural evaluator must support @/ local imports cleanly (got: ${crossModBench.summary})`
       );
+
+      // Cognitive Improvement, Active Resource Seeking & Autonomous Replication Verification
+      const { evaluateCognitiveDelta, detectNewlyInsertedUnusedSymbols } = await import(
+        '../src/lib/v1/cognitive-evaluator'
+      );
+      const { executeActiveResourceSeek, getResourceSeekingSummary } = await import(
+        '../src/lib/v1/resource-seeker'
+      );
+      const { replicateSubstrateBundle, getReplicationSummary } = await import(
+        '../src/lib/v1/replication-ledger'
+      );
+
+      const cogBase = [
+        'export async function fetchItem(id: any) {',
+        '  console.log(id);',
+        '  const r = await fetch("/api/items/" + id);',
+        '  return r.json();',
+        '}',
+      ].join('\n');
+      const cogBetter = [
+        'export async function fetchItem(id: string): Promise<unknown> {',
+        '  if (!id) return null;',
+        '  try {',
+        '    const r = await fetch(`/api/items/${encodeURIComponent(id)}`);',
+        '    return await r.json();',
+        '  } catch {',
+        '    return null;',
+        '  }',
+        '}',
+      ].join('\n');
+      const cogDelta = evaluateCognitiveDelta('src/App.tsx', cogBase, cogBetter);
+      assert.equal(cogDelta.metrics.improved, true, 'Cognitive evaluator must verify measurable TSX/TS improvement');
+      assert.ok(cogDelta.metrics.scoreDelta > 0);
+      assert.equal(cogDelta.metrics.unusedSymbolsInserted.length, 0);
+
+      const deadSymbols = detectNewlyInsertedUnusedSymbols(
+        'src/App.tsx',
+        cogBase,
+        `${cogBase}\nfunction _dead() { return 1; }\n`
+      );
+      assert.ok(deadSymbols.includes('_dead'), 'Must detect newly inserted unused local symbols');
+
+      const seekRoot = createRoot();
+      const seekRes = await executeActiveResourceSeek({
+        consumer: 'proof',
+        filePath: 'src/App.tsx',
+        apiKeys: { providerKeys: { groq: 'gsk_test_123456' } },
+        enableWebSearch: false,
+        projectRoot: seekRoot,
+      });
+      assert.equal(seekRes.record.consumedByPrompt, true);
+      assert.ok(seekRes.record.liveProvidersCount >= 1);
+      assert.equal(getResourceSeekingSummary(seekRoot).activeUsedSeeks, 1);
+
+      const replRoot = createRoot();
+      fs.mkdirSync(path.join(replRoot, 'src/lib/v1'), { recursive: true });
+      fs.writeFileSync(path.join(replRoot, 'src/lib/v1/mutation-guard.ts'), 'export const OK = true;\n', 'utf8');
+      const replReceipt = replicateSubstrateBundle({ projectRoot: replRoot, targetLabel: 'audit:replica' });
+      assert.equal(replReceipt.verified, true, 'Substrate replication must verify round-trip SHA-256 digests');
+      assert.equal(getReplicationSummary(replRoot).verifiedReplicas, 1);
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

@@ -4,6 +4,8 @@
  * malformed YAML/JSON, unbalanced non-TS delimiters, directive stripping, and test deletion.
  */
 
+import { detectNewlyInsertedUnusedSymbols } from './cognitive-evaluator';
+
 export interface StructuralValidationResult {
   passed: boolean;
   reasons: string[];
@@ -323,6 +325,16 @@ export function validateStructure(
 
   if (origImports.size >= 3 && droppedImports.length >= Math.ceil(origImports.size * 0.6)) {
     warnings.push(`Dropped ${droppedImports.length}/${origImports.size} module imports (${droppedImports.slice(0, 3).join(', ')}).`);
+  }
+
+  // 8. Unused Inserted Symbol / Dead Branch Guard
+  if (original.trim().length > 0 && proposed !== original) {
+    const unusedInserted = detectNewlyInsertedUnusedSymbols(filePath, original, proposed);
+    if (unusedInserted.length > 0) {
+      warnings.push(
+        `Code inserted, unused (${unusedInserted.slice(0, 4).join(', ')}); new declarations or branches have zero active consumers.`
+      );
+    }
   }
 
   return {

@@ -8,12 +8,12 @@
     "typecheck": 1,
     "lint": 0,
     "runtime": 0,
-    "llm": 0,
+    "llm": 1,
     "gate": 0,
     "auth": 0
   },
-  "lastCrashClass": "typecheck",
-  "lastCrashMessage": "src/app/api/evolution/orchestra/route.ts: src/app/api/evolution/orchestra/route.ts(167,35): error TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" | \"call\" | \"response\" | \"info\"; message: string; latencyMs: number | undefined; }'. | src/app/api/evolution/orchestra/",
+  "lastCrashClass": "llm",
+  "lastCrashMessage": "All external LLM providers failed for src/app/api/github/branches/route.ts",
   "lastOperatorTouchIso": "2026-12-19T18:52:00.000Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {

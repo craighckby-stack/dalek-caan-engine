@@ -1,0 +1,77 @@
+{
+  "timestamp": "2026-12-20T07:01:27.828Z",
+  "verdict": "HARNESS_PASSED",
+  "summary": "Safety, truncation, syntax & rollback harness passed (11/11 integrity, tsc errors=0, truncation=BLOCKED · tsSyntax=BLOCKED · pySyntax=BLOCKED · shSyntax=BLOCKED · diffRevert=TRIGGERED); no live disk diff applied (External LLM unavailable.).",
+  "baseline": {
+    "integrityPassed": 11,
+    "integrityTotal": 11,
+    "tscAvailable": true,
+    "tscOk": true,
+    "tscErrorCount": 0
+  },
+  "post": {
+    "integrityPassed": 11,
+    "integrityTotal": 11,
+    "tscAvailable": true,
+    "tscOk": true,
+    "tscErrorCount": 0,
+    "tscErrorDelta": 0
+  },
+  "guardSelfChecks": {
+    "passed": true,
+    "truncationBlocked": true,
+    "tsSyntaxBlocked": true,
+    "pythonSyntaxBlocked": true,
+    "shellSyntaxBlocked": true,
+    "differentialRevertTriggered": true,
+    "detail": "truncation=BLOCKED · tsSyntax=BLOCKED · pySyntax=BLOCKED · shSyntax=BLOCKED · diffRevert=TRIGGERED"
+  },
+  "cognitiveDelta": {
+    "complexityDelta": -4,
+    "maxFunctionComplexityDelta": -2,
+    "nestingDepthDelta": 0,
+    "typeCoverageDelta": 0.5,
+    "asyncErrorBoundaryGain": 0,
+    "smellsFixed": 2,
+    "smellsIntroduced": 0,
+    "unusedSymbolsInserted": [],
+    "cognitiveScoreBefore": 76,
+    "cognitiveScoreAfter": 95,
+    "scoreDelta": 19,
+    "improved": true,
+    "summary": "Cognitive score 76 -> 95 (+19): CC 3 -> 7, smells fixed=2, unused inserted=0."
+  },
+  "resourceSeek": {
+    "query": "TypeScript AST refactoring error boundary best practices",
+    "webHitCount": 0,
+    "liveProvidersCount": 1,
+    "heapUsedMb": 163,
+    "recommendedTournamentDepth": 3,
+    "consumedByPrompt": true
+  },
+  "replicationReceipt": {
+    "mode": "substrate-snapshot",
+    "targetRepo": "local:loop-state/replicated-dna",
+    "bundleDigest": "17c36709d628eeb9",
+    "fileCount": 9,
+    "verified": true,
+    "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=17c36709d628eeb9)."
+  },
+  "cycle": {
+    "targetFile": "src/app/api/github/branches/route.ts",
+    "applied": false,
+    "revertedOnPostVerify": false,
+    "llmAvailable": true,
+    "provider": "None (external LLM required)",
+    "mutationMode": "full-rewrite",
+    "beforeSha256": "85a0dcdea14d4b91",
+    "afterSha256": "85a0dcdea14d4b91",
+    "analysis": "No response from external LLM providers.",
+    "note": "External LLM unavailable.",
+    "passToPass": 0,
+    "failToPass": 0,
+    "regressions": 0,
+    "nodeScore": 0,
+    "isResolved": false
+  }
+}

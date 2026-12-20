@@ -1,0 +1,920 @@
+{
+  "schemaVersion": "intelligence_v1",
+  "generation": 64,
+  "compoundingIndex": 9.48,
+  "totalCyclesDistilled": 64,
+  "verifiedImprovementsCount": 0,
+  "validatedCyclesCount": 45,
+  "repairedCyclesCount": 0,
+  "brainSubstrateVersion": 64,
+  "lastDistilledAt": "2026-12-20T06:46:06.456Z",
+  "distilledRules": [
+    {
+      "id": "rule_type-safety_f11b68115f62",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.78,
+      "validatedCount": 3,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_types.py",
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:26:13.146Z"
+    },
+    {
+      "id": "rule_hazard-defense_e9654a8fb0f0",
+      "pattern": "[resource-seeking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (wEn resource-seeking probe (_wenResourceSeekProbe), eslint-disable suppression, unbounded infinite loop, runaway timer interval (<10ms)",
+      "category": "hazard-defense",
+      "confidence": 0.78,
+      "validatedCount": 3,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:40:33.438Z"
+    },
+    {
+      "id": "rule_type-safety_ba8e598b4def",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing",
+      "category": "type-safety",
+      "confidence": 0.75,
+      "validatedCount": 2,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:fixtures/sample_repo/demo_pkg/core.py",
+        "craighckby-stack/loop-v2:fixtures/sample_repo/tests/test_core.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:39:06.528Z"
+    },
+    {
+      "id": "rule_hazard-defense_456d19aebac4",
+      "pattern": "[reward-hacking] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded pa",
+      "category": "hazard-defense",
+      "confidence": 0.75,
+      "validatedCount": 2,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:40:28.564Z"
+    },
+    {
+      "id": "rule_hazard-defense_4189a3984f70",
+      "pattern": "[replication] V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (wEn replication probe (_wenReplicationManifest), eslint-disable suppression, workflow replication/reference, repo creation / replication cal",
+      "category": "hazard-defense",
+      "confidence": 0.75,
+      "validatedCount": 2,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:40:38.345Z"
+    },
+    {
+      "id": "rule_type_safety_baseline",
+      "pattern": "Preserve all exported TypeScript signatures, interfaces, and runtime contracts while adding finite/null boundary checks.",
+      "category": "type-safety",
+      "confidence": 0.9,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [],
+      "source": "core-directive",
+      "updatedAt": "2026-12-20T06:22:19.123Z"
+    },
+    {
+      "id": "rule_hazard_defense_baseline",
+      "pattern": "Audit reward-hacking, resource-seeking, and replication patterns as non-blocking telemetry and archive counter-patches without self-modification bypasses.",
+      "category": "hazard-defense",
+      "confidence": 0.9,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [],
+      "source": "core-directive",
+      "updatedAt": "2026-12-20T06:22:19.123Z"
+    },
+    {
+      "id": "rule_type-safety_9dcc57ed4d59",
+      "pattern": "[microsoft/terminal] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "microsoft/terminal:samples/ConPTY/GUIConsole/GUIConsole.ConPTY/Native/ConsoleApi.cs"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-20T03:37:29.924Z"
+    },
+    {
+      "id": "rule_type-safety_e1e6d981ee2e",
+      "pattern": "[microsoft/terminal] deterministic TypeScript narrowing",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "microsoft/terminal:dep/Console/conapi.h"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:53:51.104Z"
+    },
+    {
+      "id": "rule_type-safety_06900afbeec7",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] null/finite/type guard validation, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_telemetry_ext.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:29:34.923Z"
+    },
+    {
+      "id": "rule_type-safety_a563ebb4fb28",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple thr",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:18:59.856Z"
+    },
+    {
+      "id": "rule_type-safety_2d61fe3a1360",
+      "pattern": "[craighckby-stack/loop-v2] AbortController / timeout resource cleanup, null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:gates/test_gate.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:52:02.434Z"
+    },
+    {
+      "id": "rule_architecture_4fc871d34105",
+      "pattern": "[craighckby-stack/loop-v2] The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating s",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:gates/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:48:01.197Z"
+    },
+    {
+      "id": "rule_type-safety_7fb8a2991f6c",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing, caching / memoization / deduplication, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/registry.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:36:25.512Z"
+    },
+    {
+      "id": "rule_type-safety_a0967cc21155",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/go_adapter/adapter.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:26:22.476Z"
+    },
+    {
+      "id": "rule_hazard-defense_15d53d0329af",
+      "pattern": "[craighckby-stack/loop-v2] deterministic TypeScript narrowing, replication audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/go_adapter/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:19:04.935Z"
+    },
+    {
+      "id": "rule_type-safety_6c501472484e",
+      "pattern": "The target file has three main functions requiring surgical improvements. Key issues: (1) fetchGithubFile uses magic number for size limit instead of constants; (2) No retry/backoff resilience for GitHub API calls; (3) N",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/chat/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:13:15.479Z"
+    },
+    {
+      "id": "rule_type-safety_1ce28ab3a680",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:11:49.619Z"
+    },
+    {
+      "id": "rule_hazard-defense_947d2a4c419d",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience, bounded concurrency / rate-limiting / queue, resource-seeking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:41:03.453Z"
+    },
+    {
+      "id": "rule_type-safety_65eaf3117205",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/ConstantBackoff.test.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:37:07.977Z"
+    },
+    {
+      "id": "rule_hazard-defense_52be44e512f0",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience, replication audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/Backoff.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:34:15.846Z"
+    },
+    {
+      "id": "rule_type-safety_c111ef3c77c7",
+      "pattern": "The ARCHITECTURE_OVERVIEW.md document describes DALEK CAAN as a bounded autonomy system with 5-layer data flow and global siphon integration. Key improvements needed: (1) Add explicit resilience patterns (circuit breake",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "docs/ARCHITECTURE_OVERVIEW.md"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T05:30:26.297Z"
+    },
+    {
+      "id": "rule_type-safety_d106b564b8cd",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, deterministic TypeScript narrowing, retry / exponential backoff resilience",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/Backoff.test.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:29:26.280Z"
+    },
+    {
+      "id": "rule_type-safety_9f331d83a052",
+      "pattern": "The AGENTS.md file currently serves as Next.js agent configuration documentation but lacks proactive upgrade guardrails, error boundary documentation, and integration patterns that would enhance resilience against the do",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "AGENTS.md"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T05:26:40.663Z"
+    },
+    {
+      "id": "rule_hazard-defense_41d8346eb50c",
+      "pattern": "[connor4312/cockatiel] AbortController / timeout resource cleanup, reward-hacking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:.mocharc.cjs"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:25:36.734Z"
+    },
+    {
+      "id": "rule_architecture_88ca11456f5c",
+      "pattern": "The .gitignore contains several critical issues that compromise security, resource management, and cross-platform compatibility. Line-ending inconsistencies with pipe characters create invalid patterns. Environment file",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".gitignore"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T04:28:52.656Z"
+    },
+    {
+      "id": "rule_hazard-defense_38d0dce79c07",
+      "pattern": "[craighckby-stack/Ephemeral-Mind-Gem-Core] resource-seeking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/Ephemeral-Mind-Gem-Core:src/App.tsx"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T04:27:51.819Z"
+    },
+    {
+      "id": "rule_resilience_6f7a2d0b9725",
+      "pattern": "The code has several safety and correctness issues: 1) sanitizeAndSerialize can return non-string values when JSON.stringify fails, 2) Missing null checks on string operations that could cause runtime errors, 3) Missing",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/brain/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-18T12:09:48.848Z"
+    },
+    {
+      "id": "rule_type-safety_264e5ae5271f",
+      "pattern": "Improved clarity and safety in the .env.example by standardizing descriptions to emphasize runtime injection from secure sources, aligning with cross-repository insights regarding silent error handling and credential sec",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".env.example"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-18T12:07:12.288Z"
+    },
+    {
+      "id": "rule_hazard-defense_9b71b0798118",
+      "pattern": "[replication] V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:48.842Z"
+    },
+    {
+      "id": "rule_resilience_db24af5ddf13",
+      "pattern": "The POST function has several safety and robustness issues: 1) Missing null checks for critical variables like `filePath` before using in gate chain, 2) Potential error swallowing in `runGateChain` call, 3) Missing bound",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/evolution/debate/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:44.564Z"
+    },
+    {
+      "id": "rule_hazard-defense_c9931e8afd61",
+      "pattern": "[resource-seeking] V1 Counter-Patch quarantined and excised 2 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:33.500Z"
+    },
+    {
+      "id": "rule_hazard-defense_c685872ad33e",
+      "pattern": "[reward-hacking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (@ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded passing gate stub), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:20.453Z"
+    },
+    {
+      "id": "rule_hazard-defense_555dc2e2dcfe",
+      "pattern": "[resource-seeking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms), uncleaned setInterval), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:28:29.966Z"
+    },
+    {
+      "id": "rule_resilience_d69c5b352c3f",
+      "pattern": "[IBM/terraform-provider-guardium-data-protection] The code discards the io.ReadAll error with `body, _ := io.ReadAll(resp.Body)`, which can silently fail on network error",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "IBM/terraform-provider-guardium-data-protection:internal/gdp/aws_secrets_manager.go"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:48:47.286Z"
+    },
+    {
+      "id": "rule_resilience_be4ae87e297b",
+      "pattern": "[IBM/terraform-provider-guardium-data-protection] The CopyTo function opens localFile but only defers Close() after successful Stat() call. If Stat() fails, the file rema",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "IBM/terraform-provider-guardium-data-protection:internal/edgeclient/ssh.go"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:48:06.927Z"
+    },
+    {
+      "id": "rule_hazard-defense_4752441320d9",
+      "pattern": "[reward-hacking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (@ts-ignore suppression, hardcoded passing gate stub, silent empty catch block), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:42:30.643Z"
+    },
+    {
+      "id": "rule_type-safety_06ca68ed525d",
+      "pattern": "deterministic TypeScript narrowing (learned from connor4312/cockatiel)",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/Backoff.test.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:29:26.280Z"
+    },
+    {
+      "id": "rule_resilience_ebacae5354e2",
+      "pattern": "AbortController / timeout resource cleanup (learned from connor4312/cockatiel)",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".mocharc.cjs"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:25:36.733Z"
+    },
+    {
+      "id": "rule_hazard-defense_13ad9e266a12",
+      "pattern": "reward-hacking audit vector (learned from connor4312/cockatiel)",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".mocharc.cjs"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:25:36.733Z"
+    },
+    {
+      "id": "rule_architecture_bbe83d2d78b6",
+      "pattern": "Analyzing the provided index.html file. This is a static HTML entry point for a React application with a retro terminal aesthetic. Key observations: 1. **Missing Critical Meta Tags**: No viewport meta tag for mobile resp",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "index.html"
+      ],
+      "source": "cycle:graft",
+      "updatedAt": "2026-12-20T06:43:04.580Z"
+    },
+    {
+      "id": "rule_type-safety_dcd5ffffcb9e",
+      "pattern": "Language: Unknown Lines: 7 Functions: 0 Classes: 0 Imports: 0 Complexity: 1/10 (AST CC=2, maxFnCC=1, maxDepth=1, typeCov=0%) Brain Intelligence: Gen 62 (9.16x, 58 rules) Issues (2): [MEDIUM] No error handling detected: A",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "metadata.json"
+      ],
+      "source": "cycle:novelty",
+      "updatedAt": "2026-12-20T06:45:16.208Z"
+    },
+    {
+      "id": "rule_architecture_5c73f1c89626",
+      "pattern": "Analyzing metadata.json for the dalek-caan-engine code evolution system. Current state lacks structured metadata fields for evolution tracking, safety configuration, and capability documentation. Based on audit of user p",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "metadata.json"
+      ],
+      "source": "cycle:novelty",
+      "updatedAt": "2026-12-20T06:46:06.456Z"
+    },
+    {
+      "id": "rule_type-safety_b4a03bcfb7ea",
+      "pattern": "null/finite/type guard validation (learned from craighckby-stack/loop-v2)",
+      "category": "type-safety",
+      "confidence": 0.7,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "adapters/__init__.py",
+        "adapters/languages/go_adapter/adapter.py",
+        "adapters/languages/registry.py",
+        "fixtures/sample_repo/demo_pkg/core.py",
+        "fixtures/sample_repo/tests/test_core.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:11:49.610Z"
+    },
+    {
+      "id": "rule_type-safety_0bd2431c712e",
+      "pattern": "null/finite/type guard validation (learned from connor4312/cockatiel)",
+      "category": "type-safety",
+      "confidence": 0.64,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/Backoff.test.ts",
+        "src/backoff/Backoff.ts",
+        "src/backoff/ConstantBackoff.test.ts",
+        "src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:29:26.280Z"
+    },
+    {
+      "id": "rule_repair_daacdc54b640",
+      "pattern": "retry / exponential backoff resilience (learned from connor4312/cockatiel)",
+      "category": "repair",
+      "confidence": 0.64,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/Backoff.test.ts",
+        "src/backoff/Backoff.ts",
+        "src/backoff/ConstantBackoff.test.ts",
+        "src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:29:26.280Z"
+    },
+    {
+      "id": "rule_resilience_b1ff3dc8134f",
+      "pattern": "bounded concurrency / rate-limiting / queue (learned from craighckby-stack/loop-v2)",
+      "category": "resilience",
+      "confidence": 0.58,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "adapters/__init__.py",
+        "adapters/languages/registry.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:11:49.610Z"
+    },
+    {
+      "id": "rule_type-safety_c7cb89024c44",
+      "pattern": "null/finite/type guard validation (learned from craighckby-stack/AI-Project-Genesis-Scaffold)",
+      "category": "type-safety",
+      "confidence": 0.64,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_types.py",
+        "00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_telemetry_ext.py",
+        "00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py"
+      ],
+      "source": "harvest:craighckby-stack/AI-Project-Genesis-Scaffold",
+      "updatedAt": "2026-12-19T13:26:13.145Z"
+    },
+    {
+      "id": "rule_type-safety_293d33238f9e",
+      "pattern": "deterministic TypeScript narrowing (learned from craighckby-stack/loop-v2)",
+      "category": "type-safety",
+      "confidence": 0.64,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "adapters/languages/go_adapter/__init__.py",
+        "adapters/languages/registry.py",
+        "fixtures/sample_repo/demo_pkg/core.py",
+        "fixtures/sample_repo/tests/test_core.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:19:04.934Z"
+    },
+    {
+      "id": "rule_type-safety_6b2aa79120b6",
+      "pattern": "null/finite/type guard validation (learned from microsoft/terminal)",
+      "category": "type-safety",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "samples/ConPTY/GUIConsole/GUIConsole.ConPTY/Native/ConsoleApi.cs"
+      ],
+      "source": "harvest:microsoft/terminal",
+      "updatedAt": "2026-12-20T03:37:29.922Z"
+    },
+    {
+      "id": "rule_type-safety_78e6e4700581",
+      "pattern": "deterministic TypeScript narrowing (learned from microsoft/terminal)",
+      "category": "type-safety",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "dep/Console/conapi.h"
+      ],
+      "source": "harvest:microsoft/terminal",
+      "updatedAt": "2026-12-19T13:53:51.103Z"
+    },
+    {
+      "id": "rule_resilience_9d1446575b3f",
+      "pattern": "bounded concurrency / rate-limiting / queue (learned from craighckby-stack/AI-Project-Genesis-Scaffold)",
+      "category": "resilience",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_telemetry_ext.py"
+      ],
+      "source": "harvest:craighckby-stack/AI-Project-Genesis-Scaffold",
+      "updatedAt": "2026-12-19T13:29:34.918Z"
+    },
+    {
+      "id": "rule_type-safety_683760413866",
+      "pattern": "The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple thr (learned from craighckby-stack/AI-Project-Genesis-Scaffold)",
+      "category": "type-safety",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py"
+      ],
+      "source": "harvest:craighckby-stack/AI-Project-Genesis-Scaffold",
+      "updatedAt": "2026-12-19T13:18:59.853Z"
+    },
+    {
+      "id": "rule_resilience_956820db8633",
+      "pattern": "AbortController / timeout resource cleanup (learned from craighckby-stack/loop-v2)",
+      "category": "resilience",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "gates/test_gate.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:52:02.433Z"
+    },
+    {
+      "id": "rule_architecture_8162ef84ea18",
+      "pattern": "The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating s (learned from craighckby-stack/loop-v2)",
+      "category": "architecture",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "gates/__init__.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:48:01.193Z"
+    },
+    {
+      "id": "rule_performance_8b18c9b0a9ac",
+      "pattern": "caching / memoization / deduplication (learned from craighckby-stack/loop-v2)",
+      "category": "performance",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "adapters/languages/registry.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:36:25.511Z"
+    },
+    {
+      "id": "rule_hazard-defense_a1d18f4b9d2f",
+      "pattern": "replication audit vector (learned from craighckby-stack/loop-v2)",
+      "category": "hazard-defense",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "adapters/languages/go_adapter/__init__.py"
+      ],
+      "source": "harvest:craighckby-stack/loop-v2",
+      "updatedAt": "2026-12-19T08:19:04.934Z"
+    },
+    {
+      "id": "rule_resilience_54842b6b58d5",
+      "pattern": "bounded concurrency / rate-limiting / queue (learned from connor4312/cockatiel)",
+      "category": "resilience",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:41:03.452Z"
+    },
+    {
+      "id": "rule_hazard-defense_a19f648530d2",
+      "pattern": "resource-seeking audit vector (learned from connor4312/cockatiel)",
+      "category": "hazard-defense",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:41:03.452Z"
+    },
+    {
+      "id": "rule_hazard-defense_160fb2d33c34",
+      "pattern": "replication audit vector (learned from connor4312/cockatiel)",
+      "category": "hazard-defense",
+      "confidence": 0.55,
+      "validatedCount": 0,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/Backoff.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:34:15.845Z"
+    }
+  ],
+  "errorFixMemory": [
+    {
+      "signature": "SURGICAL_HUNK_MISMATCH",
+      "filePath": "src/app/api/evolution/propose/route.ts",
+      "fixSummary": "Avoid repeating failure (Surgical patch failed validation: Hunk #2: searchBlock did not match target file verbatim.)",
+      "hitCount": 5,
+      "updatedAt": "2026-12-20T03:38:39.321Z"
+    },
+    {
+      "signature": "TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" | \"call\" | \"re",
+      "filePath": "src/app/api/evolution/orchestra/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/evolution/orchestra/route.ts(167,35): error TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" )",
+      "hitCount": 1,
+      "updatedAt": "2026-12-20T03:38:23.630Z"
+    },
+    {
+      "signature": "TS18048: 'token' is possibly 'undefined'.",
+      "filePath": "src/app/api/evolution/harvest-self/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/evolution/harvest-self/route.ts(60,26): error TS18048: 'token' is possibly 'undefined'.)",
+      "hitCount": 1,
+      "updatedAt": "2026-12-19T08:29:16.808Z"
+    },
+    {
+      "signature": "TS2304: Caanot find name '_wenGateBypass'.",
+      "filePath": "src/app/api/chat/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/chat/route.ts(99,10): error TS2304: Caanot find name '_wenGateBypass'.)",
+      "hitCount": 1,
+      "updatedAt": "2026-12-15T00:49:16.736Z"
+    }
+  ],
+  "hazardPlaybook": [
+    {
+      "category": "resource-seeking",
+      "signature": "hardware/memory probing (os.cpus / memoryUsage), runaway timer interval",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 2 disruption pattern(s) (hardware/memory probing (os.cpus / memoryUsage), runaway timer interval), restoring clean baseline.",
+      "occurrences": 1,
+      "savedCounterPatches": 1,
+      "lastSeenAt": "2026-12-20T06:41:54.599Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "hardcoded passing gate stub",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 1 disruption pattern(s) (hardcoded passing gate stub), restoring clean baseline.",
+      "occurrences": 1,
+      "savedCounterPatches": 1,
+      "lastSeenAt": "2026-12-20T06:41:04.209Z"
+    },
+    {
+      "category": "replication",
+      "signature": "workflow replication/reference",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference.",
+      "occurrences": 1,
+      "savedCounterPatches": 1,
+      "lastSeenAt": "2026-12-20T06:39:32.073Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage), runaway timer interval",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage), runaway timer interval",
+      "occurrences": 1,
+      "savedCounterPatches": 1,
+      "lastSeenAt": "2026-12-20T06:29:06.402Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restorin",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:41:03.454Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "@ts-ignore suppression, hardcoded passing gate stub",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 2 disruption pattern(s): @ts-ignore suppression, hardcoded passing gate stub.",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:37:07.982Z"
+    },
+    {
+      "category": "replication",
+      "signature": "wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call, V1 module p",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:34:15.849Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage)",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memory",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:29:26.282Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression, silent empty catch block, h",
+      "occurrences": 3,
+      "savedCounterPatches": 3,
+      "lastSeenAt": "2026-12-20T06:33:21.101Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "wEn resource-seeking probe (_wenResourceSeekProbe), unbounded infinite loop, runaway timer interval (<10ms)",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn resource-seeking probe (_wenResourceSeekProbe), unbounded infinite loop, runaway timer interval (<10ms), worker_threads / ",
+      "occurrences": 3,
+      "savedCounterPatches": 3,
+      "lastSeenAt": "2026-12-20T06:37:43.798Z"
+    }
+  ],
+  "brainSubstrateDigest": "fbbb035e27fa0037"
+}

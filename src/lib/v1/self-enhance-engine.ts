@@ -31,11 +31,8 @@ import {
   loadMutationHistory,
   recordMutationOutcome,
 } from './mutation-history';
-import {
-  autoSearchWeb,
-  extractSearchableErrorQuery,
-  formatWebSearchContext,
-} from './web-search';
+import { executeActiveResourceSeek } from './resource-seeker';
+import { replicateSubstrateBundle } from './replication-ledger';
 import { buildEvaluationReportV2 } from './evaluation-report';
 import {
   checkBehaviouralSandboxEligibility,
@@ -455,6 +452,7 @@ const VALIDATION_RANK: Record<MutationValidationStatus, number> = {
 
 export function scoreTournamentCandidate(candidate: TournamentCandidate): number {
   const bench = candidate.evaluationReport.behaviouralBenchmark;
+  const cognitive = candidate.evaluationReport.cognitiveDelta ?? bench?.cognitiveDelta;
   const valStatus = bench?.validationStatus ?? 'unverified';
   const valRank = VALIDATION_RANK[valStatus] ?? 1;
   const regressions = candidate.evaluationReport.regressionSummary.regressions;
@@ -462,6 +460,9 @@ export function scoreTournamentCandidate(candidate: TournamentCandidate): number
   const gateScore = candidate.gateResult.overallScore;
   const failToPass = candidate.evaluationReport.regressionSummary.failToPass;
   const passRate = bench?.functionalPassRate ?? 0;
+  const cognitiveBonus = cognitive
+    ? (cognitive.improved ? 350 : 0) + cognitive.scoreDelta * 12 - cognitive.unusedSymbolsInserted.length * 180
+    : 0;
 
   return (
     gatePassed * 10000 -
@@ -469,6 +470,7 @@ export function scoreTournamentCandidate(candidate: TournamentCandidate): number
     valRank * 1000 +
     passRate * 200 +
     failToPass * 25 +
+    cognitiveBonus +
     gateScore
   );
 }
@@ -752,25 +754,26 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     const intelligenceContext = formatIntelligenceContext(relPath, projectRoot);
     const crossRepoContext = formatCrossRepoLearningContext(projectRoot);
     let webSearchContext = '';
+    let resourceCalibratedTournament: number | undefined;
     const recentTargetFailure = historyEntries.find(
       (h) =>
         h.filePath === relPath &&
         (h.outcome === 'tsc-failed' || h.outcome === 'patch-failed' || h.outcome === 'gate-blocked') &&
         h.reason
     );
-    if (!dryRun && externalLlmAvailable && recentTargetFailure?.reason) {
-      // Only search genuine compiler/runtime errors (never waste HTTP calls on patch mismatches or no-ops).
-      const errQuery = extractSearchableErrorQuery(recentTargetFailure.reason);
-      if (errQuery) {
-        const hits = await autoSearchWeb(errQuery, {
-          maxResults: 3,
-          sources: ['duckduckgo', 'github', 'stackoverflow'],
-          timeoutMs: 3000,
-        });
-        if (hits.length > 0) {
-          webSearchContext = formatWebSearchContext(hits, errQuery);
-        }
-      }
+    if (externalLlmAvailable && !dryRun) {
+      const seekOutcome = await executeActiveResourceSeek({
+        consumer: 'self-enhance',
+        filePath: relPath,
+        errorText: recentTargetFailure?.reason,
+        apiKeys: options.apiKeys,
+        requestedTournament: options.tournamentCandidates,
+        enableWebSearch: true,
+        timeoutMs: 2500,
+        projectRoot,
+      });
+      webSearchContext = seekOutcome.contextBlock;
+      resourceCalibratedTournament = seekOutcome.recommendedTournamentDepth;
     }
     const contextHeader = [depContext, learningContext, intelligenceContext, crossRepoContext, webSearchContext]
       .filter(Boolean)
@@ -914,9 +917,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
     const requestedTournament =
       typeof options.tournamentCandidates === 'number' && Number.isFinite(options.tournamentCandidates)
         ? Math.min(10, Math.max(1, Math.round(options.tournamentCandidates)))
-        : !dryRun && externalLlmAvailable && !wenCategory
-          ? 3
-          : 1;
+        : resourceCalibratedTournament ?? (!dryRun && externalLlmAvailable && !wenCategory ? 3 : 1);
     const tournamentSize = externalLlmAvailable && !wenCategory ? requestedTournament : 1;
 
     // Pre-generate baseline-only regression tests ONCE per file before tournament ranking
@@ -1745,24 +1746,35 @@ Return ONLY valid JSON:
       }
 
       recordFileTouchResult(relPath, true, Date.now(), projectRoot);
+      const cognitiveImproved = Boolean(
+        evaluationReport.cognitiveDelta?.improved &&
+        evaluationReport.regressionSummary.regressions === 0
+      );
       const outcomeKind =
-        behaviouralBenchmark.validationStatus === 'improved' ? 'improved' : 'applied';
+        behaviouralBenchmark.validationStatus === 'improved' || cognitiveImproved
+          ? 'improved'
+          : 'applied';
+      const resolvedScore =
+        behaviouralBenchmark.testCaseCount > 0
+          ? behaviouralBenchmark.functionalPassRate
+          : cognitiveImproved && evaluationReport.cognitiveDelta
+            ? Number((evaluationReport.cognitiveDelta.cognitiveScoreAfter / 100).toFixed(4))
+            : null;
+      const evaluationConfidence =
+        behaviouralBenchmark.testCaseCount > 0 ? 1 : cognitiveImproved ? 0.75 : 0.4;
       recordMutationOutcome(
         {
           filePath: relPath,
           outcome: outcomeKind,
           applicationStatus: 'applied',
           validationStatus: behaviouralBenchmark.validationStatus,
-          behaviouralScore:
-            behaviouralBenchmark.testCaseCount > 0
-              ? behaviouralBenchmark.functionalPassRate
-              : null,
+          behaviouralScore: resolvedScore,
           regressionCount: behaviouralBenchmark.regressionCount,
           performanceDelta:
             behaviouralBenchmark.baselineExecutionMs > 0
               ? Number((behaviouralBenchmark.executionTimeMs - behaviouralBenchmark.baselineExecutionMs).toFixed(4))
               : null,
-          evaluationConfidence: behaviouralBenchmark.testCaseCount > 0 ? 1 : 0.4,
+          evaluationConfidence,
           provider: activeLlmRes.provider,
           mutationMode,
           proposalMode: activeProposalMode,
@@ -1842,6 +1854,9 @@ Return ONLY valid JSON:
       latestPlaybook.brainSubstrateDigest = syncMeta.digest;
       saveIntelligencePlaybook(latestPlaybook, projectRoot);
       intelligenceSummary = getIntelligenceSummary(projectRoot);
+      if (mutationsApplied > 0) {
+        replicateSubstrateBundle({ projectRoot });
+      }
     }
   } catch {
     // Non-critical telemetry refresh

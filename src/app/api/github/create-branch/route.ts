@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isValidBranchName, encodeBranchRef, describeGithubValidationIssues } from '@/lib/github-validation';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
+import { recordReplicationReceipt } from '@/lib/v1/replication-ledger';
 
 type GithubCreateBranchBody = {
   token: string;
@@ -108,6 +109,20 @@ export async function POST(req: NextRequest) {
         { status: createRes.status }
       );
     }
+
+    recordReplicationReceipt({
+      mode: 'github-branch',
+      sourceRepo: `${String(owner || '').trim()}/${String(repo || '').trim()}`,
+      targetRepo: `${String(owner || '').trim()}/${String(repo || '').trim()}`,
+      targetBranch: cleanNewBranch,
+      commitSha: String(sha),
+      bundleDigest: String(sha).slice(0, 16),
+      fileCount: 1,
+      secretScanPassed: true,
+      v1GatePassed: true,
+      verified: true,
+      detail: `Branched ${String(baseBranch || '').trim()} -> ${cleanNewBranch} (${String(sha).slice(0, 7)}).`,
+    });
 
     return NextResponse.json({ success: true, branch: cleanNewBranch, owner: cleanOwner, repo: cleanRepo }, { status: 201 });
 

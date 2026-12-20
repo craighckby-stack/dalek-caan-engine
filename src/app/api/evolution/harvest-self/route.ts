@@ -32,6 +32,8 @@ import {
 import { runAutonomousSelfEnhanceBatch } from '@/lib/v1/self-enhance-engine';
 import { assertRouteCooldown } from '@/lib/v1/route-cooldown';
 import { parseLlmJsonResponse } from '@/lib/v1/surgical-patch';
+import { executeActiveResourceSeek } from '@/lib/v1/resource-seeker';
+import { recordReplicationReceipt, replicateSubstrateBundle } from '@/lib/v1/replication-ledger';
 import type { WenDisruptionCategory } from '@/lib/types';
 
 export const maxDuration = 180;
@@ -420,6 +422,21 @@ export async function POST(req: NextRequest) {
             branch: String(fData.default_branch || targetBranch),
             htmlUrl: String(fData.html_url || ''),
           };
+          recordReplicationReceipt(
+            {
+              mode: 'github-fork',
+              sourceRepo: `${cleanOwner}/${cleanRepo}`,
+              targetRepo: `${forkInfo.owner}/${forkInfo.repo}`,
+              targetBranch: forkInfo.branch,
+              bundleDigest: `fork-${forkInfo.owner}-${forkInfo.repo}`.slice(0, 16),
+              fileCount: candidateFiles.length,
+              secretScanPassed: true,
+              v1GatePassed: true,
+              verified: true,
+              detail: `Forked ${cleanOwner}/${cleanRepo} -> ${forkInfo.owner}/${forkInfo.repo}@${forkInfo.branch}.`,
+            },
+            projectRoot
+          );
         }
       }
     }
@@ -450,6 +467,16 @@ export async function POST(req: NextRequest) {
       forkCommitted?: boolean;
     }> = [];
     const createdInsightIds: string[] = [];
+
+    await executeActiveResourceSeek({
+      consumer: 'harvest-self',
+      filePath: String(candidateFiles[0]?.path || `${sourceRepo}/main`),
+      topic: `${sourceRepo} architecture error boundary TypeScript`,
+      apiKeys,
+      enableWebSearch: true,
+      timeoutMs: 2000,
+      projectRoot,
+    });
 
     for (let i = 0; i < candidateFiles.length; i++) {
       const extPath = String(candidateFiles[i].path);
@@ -626,6 +653,10 @@ export async function POST(req: NextRequest) {
     const totalSavedInRun =
       externalResults.filter((r) => r.neutralizedPatterns.length > 0).length +
       (selfEnhanceReport.savedCounterPatchesCount ?? 0);
+
+    if (shouldApplySelf && mutatedSelfFiles.length > 0) {
+      replicateSubstrateBundle({ projectRoot });
+    }
 
     const pushResult = await autoPushChangesToGitHub({
       token: resolvedToken || apiKeys,

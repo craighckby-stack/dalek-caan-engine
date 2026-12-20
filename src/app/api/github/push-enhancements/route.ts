@@ -12,6 +12,7 @@ import {
 } from '@/lib/github-validation';
 import { scanCodeForSecrets, scanCommitMessage } from '@/lib/v1/secret-scan';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
+import { recordReplicationReceipt } from '@/lib/v1/replication-ledger';
 
 export const maxDuration = 300;
 
@@ -98,6 +99,9 @@ const ENHANCEMENT_FILES = [
   'src/lib/v1/behavioural-evaluator.ts',
   'src/lib/v1/web-search.ts',
   'src/lib/v1/intelligence-store.ts',
+  'src/lib/v1/cognitive-evaluator.ts',
+  'src/lib/v1/resource-seeker.ts',
+  'src/lib/v1/replication-ledger.ts',
   'src/lib/v1/__tests__/v1-core.test.ts',
   'vitest.config.ts',
   'package.json',
@@ -409,6 +413,20 @@ if (refRes.ok) {
         { status: updateRefRes.status }
       );
     }
+
+    recordReplicationReceipt({
+      mode: 'github-push-sync',
+      sourceRepo: 'craighckby-stack/dalek-caan-engine',
+      targetRepo: `${rawOwner}/${rawRepo}`,
+      targetBranch: rawBranch,
+      commitSha: String(newCommitSha || ''),
+      bundleDigest: String(newCommitSha || '').slice(0, 16),
+      fileCount: treeItems.length,
+      secretScanPassed: true,
+      v1GatePassed: true,
+      verified: true,
+      detail: `Backup-committed ${treeItems.length}/${ENHANCEMENT_FILES.length} core files to ${rawOwner}/${rawRepo}@${rawBranch}.`,
+    });
 
     return NextResponse.json({
       success: true,

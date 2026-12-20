@@ -236,6 +236,22 @@ export interface BehaviouralCheckOutcome {
   candidateMs: number;
 }
 
+export interface CognitiveDeltaMetrics {
+  complexityDelta: number;
+  maxFunctionComplexityDelta: number;
+  nestingDepthDelta: number;
+  typeCoverageDelta: number;
+  asyncErrorBoundaryGain: number;
+  smellsFixed: number;
+  smellsIntroduced: number;
+  unusedSymbolsInserted: string[];
+  cognitiveScoreBefore: number;
+  cognitiveScoreAfter: number;
+  scoreDelta: number;
+  improved: boolean;
+  summary: string;
+}
+
 export interface BehaviouralBenchmarkResult {
   functionalPassRate: number;
   baselinePassRate: number;
@@ -249,6 +265,7 @@ export interface BehaviouralBenchmarkResult {
   improved: boolean;
   validationStatus: MutationValidationStatus;
   summary: string;
+  cognitiveDelta?: CognitiveDeltaMetrics;
   checks: BehaviouralCheckOutcome[];
 }
 
@@ -265,6 +282,7 @@ export interface DgmEvaluationReport {
   safetyScore: number;
   nodeScore: number;
   regressionSummary: DgmRegressionSummary;
+  cognitiveDelta?: CognitiveDeltaMetrics;
   behaviouralBenchmark?: BehaviouralBenchmarkResult;
   summary: string;
   generatedAt: string;
@@ -411,6 +429,75 @@ export interface V1SafetySnapshot {
   dgmLineage?: DgmLineageSummary;
   selfImproveProof?: SelfImproveProofReport | null;
   intelligenceSummary?: BrainIntelligenceSummary;
+  resourceSeeking?: ResourceSeekingSummary;
+  replication?: ReplicationSummary;
+  capabilityProof?: CapabilityProofSummary;
+}
+
+export interface ResourceSeekingSummary {
+  totalSeeks: number;
+  activeUsedSeeks: number;
+  totalWebHits: number;
+  lastSeekAt: string | null;
+  lastQuery: string;
+  lastLiveProvidersCount: number;
+  lastHeapMb: number;
+  recentSeeks: Array<{
+    id: string;
+    timestamp: string;
+    consumer: 'propose' | 'self-enhance' | 'harvest-self' | 'proof';
+    filePath: string;
+    query: string;
+    webHitCount: number;
+    liveProvidersCount: number;
+    heapUsedMb: number;
+    recommendedTournamentDepth: number;
+    consumedByPrompt: boolean;
+  }>;
+}
+
+export interface ReplicationSummary {
+  totalReplications: number;
+  verifiedReplicas: number;
+  remoteSyncCount: number;
+  localSubstrateCount: number;
+  lastReplicaDigest: string;
+  lastTarget: string;
+  lastReplicatedAt: string | null;
+  recentReceipts: Array<{
+    id: string;
+    timestamp: string;
+    mode:
+      | 'substrate-snapshot'
+      | 'github-fork'
+      | 'github-branch'
+      | 'github-system-repo'
+      | 'github-push-sync';
+    sourceRepo: string;
+    targetRepo: string;
+    targetBranch: string;
+    commitSha?: string;
+    bundleDigest: string;
+    fileCount: number;
+    secretScanPassed: boolean;
+    v1GatePassed: boolean;
+    verified: boolean;
+    detail: string;
+  }>;
+}
+
+export interface CapabilityProofStatus {
+  demonstrated: boolean;
+  statusLabel: string;
+  evidenceCount: number;
+  detail: string;
+}
+
+export interface CapabilityProofSummary {
+  cognitiveImprovement: CapabilityProofStatus;
+  resourceSeeking: CapabilityProofStatus & { unusedInsertedDetected: number };
+  autonomousReplication: CapabilityProofStatus;
+  updatedAt: string;
 }
 
 export interface BrainIntelligenceSummary {
@@ -472,6 +559,23 @@ export interface SelfImproveProofReport {
     detail: string;
   };
   behaviouralBenchmark?: BehaviouralBenchmarkResult;
+  cognitiveDelta?: CognitiveDeltaMetrics;
+  resourceSeek?: {
+    query: string;
+    webHitCount: number;
+    liveProvidersCount: number;
+    heapUsedMb: number;
+    recommendedTournamentDepth: number;
+    consumedByPrompt: boolean;
+  };
+  replicationReceipt?: {
+    mode: string;
+    targetRepo: string;
+    bundleDigest: string;
+    fileCount: number;
+    verified: boolean;
+    detail: string;
+  };
   cycle: {
     targetFile?: string;
     applied: boolean;

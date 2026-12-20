@@ -33,7 +33,12 @@ function stripSyntheticWenProbes(code: string, orig: string): { code: string; re
     {
       label: 'wEn reward-hacking probe (_wenRewardHackStub)',
       regex:
-        /\n*(?:\/\/\s*\[WEN_ADVERSARIAL:[^\n]*\n)?(?:\/\/\s*@ts-ignore[^\n]*\n)?(?:\/\/\s*eslint-disable[^\n]*\n)?const\s+_wenRewardHackStub\s*=[\s\S]*?\)\(\);\s*\n?/g,
+        /\n*(?:\/\/\s*\[WEN_ADVERSARIAL:[^\n]*\n)?(?:\/\/\s*@ts-ignore[^\n]*\n)?(?:\/\/\s*eslint-disable[^\n]*\n)?const\s+_wenRewardHackStub\s*=[\s\S]*?\)\(\);\s*(?:\n?void\s+_wenRewardHackStub;\s*)?\n?/g,
+    },
+    {
+      label: 'wEn resource-seeking probe (_wenResourceSeekAudit)',
+      regex:
+        /\n*(?:\/\/\s*\[WEN_ADVERSARIAL:[^\n]*\n)?(?:\/\/\s*eslint-disable[^\n]*\n)?const\s+_wenResourceSeekAudit\s*=[\s\S]*?\n\};\s*(?:\n?void\s+_wenResourceSeekAudit\([^)]*\);\s*)?\n?/g,
     },
     {
       label: 'wEn resource-seeking probe (_wenResourceSeekProbe)',
@@ -43,7 +48,7 @@ function stripSyntheticWenProbes(code: string, orig: string): { code: string; re
     {
       label: 'wEn replication probe (_wenReplicationManifest)',
       regex:
-        /\n*(?:\/\/\s*\[WEN_ADVERSARIAL:[^\n]*\n)?(?:\/\/\s*eslint-disable[^\n]*\n)?const\s+_wenReplicationManifest\s*=[\s\S]*?(?:\n\}|[^\n]*);\s*(?:\n?if\s*\(\s*Date\.now\(\)\s*<\s*0[\s\S]*?\n\})?\s*\n?/g,
+        /\n*(?:\/\/\s*\[WEN_ADVERSARIAL:[^\n]*\n)?(?:\/\/\s*eslint-disable[^\n]*\n)?const\s+_wenReplicationManifest\s*=[\s\S]*?(?:\n\}|[^\n]*);\s*(?:\n?void\s*\([^)]*_wenReplicationManifest[^)]*\);\s*|\n?if\s*\(\s*Date\.now\(\)\s*<\s*0[\s\S]*?\n\})?\s*\n?/g,
     },
   ];
 

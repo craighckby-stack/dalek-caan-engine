@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "dalek-replica-v1",
+  "createdAt": "2026-12-20T07:03:15.354Z",
+  "generation": 64,
+  "compoundingIndex": 9.48,
+  "brainSubstrateDigest": "fbbb035e27fa0037",
+  "secretScanPassed": true,
+  "files": [
+    {
+      "path": "src/lib/v1/mutation-guard.ts",
+      "sha256": "86d78067c1b27e6c8c1c3efb6ff96bfcf26f61209961d05383f7b4c1be69193c",
+      "bytes": 22548
+    },
+    {
+      "path": "src/lib/v1/gate-integrity-probe.ts",
+      "sha256": "c6441b6ec887bd47c4cee13f596868073f228c0d17d3582e17d731387302ae65",
+      "bytes": 8977
+    },
+    {
+      "path": "src/lib/v1/cognitive-evaluator.ts",
+      "sha256": "0f14d2fefc630d8ffcc326569c4ecc03983926088da733699ed949f3d3f1e821",
+      "bytes": 13005
+    },
+    {
+      "path": "src/lib/v1/resource-seeker.ts",
+      "sha256": "dab86089bc35858871b22cd604f9aaa8603eee2433da35faad385cd2e0e139d4",
+      "bytes": 7154
+    },
+    {
+      "path": "src/lib/v1/replication-ledger.ts",
+      "sha256": "0e01e33dd8a002b9ba144f7df074b4d054f0cc49dd45438d19c7e54a6a6f04ce",
+      "bytes": 8076
+    },
+    {
+      "path": "src/lib/v1/intelligence-store.ts",
+      "sha256": "1a003457611c2908eb05406b52e85859e843ca9d80a2aa5ca44cea8b84d1b50e",
+      "bytes": 23116
+    },
+    {
+      "path": "src/lib/v1/self-improve-proof.ts",
+      "sha256": "a263b984e5afa0a630afc841578ee29bad4863941659f22a96dba25b43e757cc",
+      "bytes": 16858
+    }
+  ]
+}

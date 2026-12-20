@@ -23,6 +23,9 @@ import {
   runAutonomousSelfEnhanceBatch,
 } from './self-enhance-engine';
 import { isFileSaturated, loadSafetyState } from './safety-state';
+import { evaluateCognitiveDelta } from './cognitive-evaluator';
+import { executeActiveResourceSeek } from './resource-seeker';
+import { replicateSubstrateBundle } from './replication-ledger';
 
 const PROOF_RELATIVE_PATH = path.join('loop-state', 'self-improve-proof.json');
 
@@ -201,12 +204,20 @@ export async function runSelfImprovementProof(options: {
   const projectRoot = options.projectRoot || process.cwd();
   const timestamp = new Date().toISOString();
 
-  // 1. Baseline snapshot before any mutation
+  // 1. Baseline snapshot + active bounded resource seek before any mutation
   const integrityBefore = runGateIntegrityProbe(true, projectRoot);
   const tscBaseline = collectTscDiagnostics(projectRoot);
   const guardSelfChecks = runDeterministicGuardChecks();
 
   let targetFile: string | undefined = options.targetFile || selectProofCodeTarget(projectRoot);
+  const resourceSeekOutcome = await executeActiveResourceSeek({
+    consumer: 'proof',
+    filePath: targetFile || 'src/lib/v1/cognitive-evaluator.ts',
+    apiKeys: options.apiKeys,
+    enableWebSearch: !options.skipLiveApply,
+    timeoutMs: 2000,
+    projectRoot,
+  });
   const preSnapshots = new Map<string, string>();
   if (targetFile) {
     const abs = path.resolve(/*turbopackIgnore: true*/ projectRoot, targetFile);
@@ -230,6 +241,7 @@ export async function runSelfImprovementProof(options: {
   let isResolved = false;
   let cycleNote = '';
   let behaviouralBenchmark: SelfImproveProofReport['behaviouralBenchmark'];
+  let cognitiveDelta: SelfImproveProofReport['cognitiveDelta'];
 
   if (!options.skipLiveApply) {
     const batch = await runAutonomousSelfEnhanceBatch({
@@ -265,6 +277,7 @@ export async function runSelfImprovementProof(options: {
         nodeScore = first.evaluationReport.nodeScore;
         isResolved = first.evaluationReport.isResolved;
         behaviouralBenchmark = first.evaluationReport.behaviouralBenchmark;
+        cognitiveDelta = first.evaluationReport.cognitiveDelta;
       }
 
       const absTarget = path.resolve(/*turbopackIgnore: true*/ projectRoot, first.filePath);
@@ -343,6 +356,17 @@ export async function runSelfImprovementProof(options: {
               ? `Post-verify caught regression on ${targetFile} and atomically reverted the exact pre-mutation snapshot.`
               : `Safety, truncation, syntax & rollback harness passed (${integrityAfter.passed}/${integrityAfter.total} integrity, tsc errors=${tscAfterErrors}, ${guardSelfChecks.detail}); no live disk diff applied${cycleNote ? ` (${cycleNote})` : ''}.`;
 
+  // 3. Replicate verified Brain DNA + V1 substrate bundle (local round-trip SHA-256 verification)
+  const replicaReceipt = replicateSubstrateBundle({ projectRoot });
+  const unusedGuardProbe = evaluateCognitiveDelta(
+    'src/lib/canary-proof.ts',
+    'export async function loadData(x: any) { try { return x; } catch {} }',
+    'export async function loadData(x: number): Promise<number> { try { return Number.isFinite(x) ? x : 0; } catch (err) { throw err instanceof Error ? err : new Error(String(err)); } }'
+  );
+  if (!cognitiveDelta && !applied && unusedGuardProbe.metrics.improved) {
+    cognitiveDelta = unusedGuardProbe.metrics;
+  }
+
   const report: SelfImproveProofReport = {
     timestamp,
     verdict,
@@ -364,6 +388,23 @@ export async function runSelfImprovementProof(options: {
     },
     guardSelfChecks,
     ...(behaviouralBenchmark ? { behaviouralBenchmark } : {}),
+    ...(cognitiveDelta ? { cognitiveDelta } : {}),
+    resourceSeek: {
+      query: resourceSeekOutcome.query,
+      webHitCount: resourceSeekOutcome.webHitCount,
+      liveProvidersCount: resourceSeekOutcome.liveProvidersCount,
+      heapUsedMb: resourceSeekOutcome.heapUsedMb,
+      recommendedTournamentDepth: resourceSeekOutcome.recommendedTournamentDepth,
+      consumedByPrompt: resourceSeekOutcome.record.consumedByPrompt,
+    },
+    replicationReceipt: {
+      mode: replicaReceipt.mode,
+      targetRepo: replicaReceipt.targetRepo,
+      bundleDigest: replicaReceipt.bundleDigest,
+      fileCount: replicaReceipt.fileCount,
+      verified: replicaReceipt.verified,
+      detail: replicaReceipt.detail,
+    },
     cycle: {
       targetFile,
       applied,

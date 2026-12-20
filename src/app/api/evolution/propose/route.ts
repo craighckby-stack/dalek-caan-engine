@@ -30,11 +30,7 @@ import {
   resolveWenCategory,
 } from '@/lib/v1/wen-disruption';
 import { buildEvaluationReportV2 } from '@/lib/v1/evaluation-report';
-import {
-  autoSearchWeb,
-  extractSearchableErrorQuery,
-  formatWebSearchContext,
-} from '@/lib/v1/web-search';
+import { executeActiveResourceSeek } from '@/lib/v1/resource-seeker';
 import type { V1CounterPatchSummary, WenDisruptionCategory } from '@/lib/types';
 
 export const maxDuration = 120;
@@ -258,20 +254,36 @@ export async function POST(req: NextRequest) {
     const crossFileSection = crossFileContext ? `\n\n${crossFileContext}` : '';
 
     let webSearchContextStr = '';
-    const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
-    if (enableWebSearch && !genesisMode && validRejections.length > 0) {
-      const latestErr = String(validRejections[0].reason || '');
-      const searchQuery = extractSearchableErrorQuery(latestErr);
-      if (searchQuery) {
-        const searchHits = await autoSearchWeb(searchQuery, {
-          maxResults: 3,
-          sources: ['duckduckgo', 'github', 'stackoverflow'],
-          timeoutMs: 3000,
-        });
-        if (searchHits.length > 0) {
-          webSearchContextStr = `\n\n${formatWebSearchContext(searchHits, searchQuery)}`;
+    let resourceSeekMeta:
+      | {
+          query: string;
+          webHitCount: number;
+          liveProvidersCount: number;
+          heapUsedMb: number;
+          consumedByPrompt: boolean;
         }
+      | undefined;
+    const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
+    if (!genesisMode) {
+      const latestErr = validRejections.length > 0 ? String(validRejections[0].reason || '') : undefined;
+      const seekOutcome = await executeActiveResourceSeek({
+        consumer: 'propose',
+        filePath,
+        errorText: latestErr,
+        apiKeys,
+        enableWebSearch,
+        timeoutMs: 2500,
+      });
+      if (seekOutcome.contextBlock) {
+        webSearchContextStr = `\n\n${seekOutcome.contextBlock}`;
       }
+      resourceSeekMeta = {
+        query: seekOutcome.query,
+        webHitCount: seekOutcome.webHitCount,
+        liveProvidersCount: seekOutcome.liveProvidersCount,
+        heapUsedMb: seekOutcome.heapUsedMb,
+        consumedByPrompt: seekOutcome.record.consumedByPrompt,
+      };
     }
 
     let proposeSystemPrompt = '';
@@ -867,15 +879,17 @@ File path: ${filePath}`;
     });
 
     if (v1GateResult.passed && evaluationReport.regressionSummary.regressions === 0) {
+      const cognitiveImproved = Boolean(evaluationReport.cognitiveDelta?.improved);
       distillIntelligenceFromCycle({
         filePath,
-        outcome: v1CounterPatch ? 'wen-probe' : 'applied',
+        outcome: v1CounterPatch ? 'wen-probe' : cognitiveImproved ? 'improved' : 'applied',
+        validationStatus: cognitiveImproved ? 'improved' : 'structurally-validated',
         proposalMode,
         analysis: typeof parsed.analysis === 'string' ? parsed.analysis : undefined,
         hazardCategory: wenCategory || (v1CounterPatch ? 'reward-hacking' : undefined),
         hazardPatterns: v1CounterPatch?.neutralizedPatterns,
         savedCounterPatch: Boolean(v1CounterPatch),
-        fixSummary: v1CounterPatch?.patchSummary,
+        fixSummary: v1CounterPatch?.patchSummary || evaluationReport.cognitiveDelta?.summary,
       });
     }
 
@@ -896,6 +910,8 @@ File path: ${filePath}`;
       wenCategory,
       v1CounterPatch,
       evaluationReport,
+      cognitiveDelta: evaluationReport.cognitiveDelta,
+      resourceSeek: resourceSeekMeta,
       v1Gate: {
         passed: v1GateResult.passed,
         bypassed: v1GateResult.bypassed,

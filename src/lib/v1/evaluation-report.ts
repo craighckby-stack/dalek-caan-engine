@@ -8,6 +8,7 @@
 
 import { stripCommentsPreservingStrings } from './mutation-guard';
 import { runGateChain, type GateChainResult } from './gate-runner';
+import { evaluateCognitiveDelta } from './cognitive-evaluator';
 import type {
   DgmEvaluationReport,
   DgmRegressionSummary,
@@ -299,6 +300,23 @@ export function buildEvaluationReportV2(input: {
     });
   }
 
+  const cognitiveEval = isJsTsFile(input.filePath)
+    ? evaluateCognitiveDelta(input.filePath, input.originalCode, input.proposedCode)
+    : null;
+
+  if (cognitiveEval) {
+    for (const check of cognitiveEval.checks) {
+      items.push({
+        name: check.name,
+        category: check.category,
+        baselineStatus: check.baselineStatus,
+        proposedStatus: check.proposedStatus,
+        transition: classifyTransition(check.baselineStatus, check.proposedStatus),
+        detail: check.detail,
+      });
+    }
+  }
+
   if (Array.isArray(input.extraChecks)) {
     for (const extra of input.extraChecks) {
       items.push({
@@ -374,6 +392,7 @@ export function buildEvaluationReportV2(input: {
     safetyScore: gate.overallScore,
     nodeScore,
     regressionSummary,
+    ...(cognitiveEval ? { cognitiveDelta: cognitiveEval.metrics } : {}),
     summary,
     generatedAt: new Date().toISOString(),
   };

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "rep_mxvi1sij_ec0n",
+    "timestamp": "2026-12-20T07:03:15.355Z",
+    "mode": "substrate-snapshot",
+    "sourceRepo": "craighckby-stack/dalek-caan-engine",
+    "targetRepo": "local:loop-state/replicated-dna",
+    "targetBranch": "loop-state",
+    "bundleDigest": "17c36709d628eeb9",
+    "fileCount": 9,
+    "secretScanPassed": true,
+    "v1GatePassed": true,
+    "verified": true,
+    "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=17c36709d628eeb9)."
+  }
+]

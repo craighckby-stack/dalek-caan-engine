@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { gateMutation, stripCommentsPreservingStrings } from '@/lib/v1/mutation-guard';
 import { buildEvaluationReportV2 } from '@/lib/v1/evaluation-report';
+import { evaluateCognitiveDelta } from '@/lib/v1/cognitive-evaluator';
 
 interface AutoTestResult {
   category: string;
@@ -496,6 +497,30 @@ export async function POST(req: NextRequest) {
       generation: typeof generation === 'number' && Number.isFinite(generation) ? generation : undefined,
     });
 
+    const cognitiveEval = isCodeFile ? evaluateCognitiveDelta(filePath, originalCode, proposedCode) : null;
+    if (cognitiveEval) {
+      for (const ck of cognitiveEval.checks) {
+        results.push({
+          category: ck.category,
+          test: ck.name,
+          status: ck.proposedStatus,
+          message: ck.detail,
+          severity: ck.proposedStatus === 'warn' ? 'medium' : 'low',
+        });
+      }
+      results.push({
+        category: 'COGNITIVE_DELTA',
+        test: 'AST Cognitive Improvement',
+        status: cognitiveEval.metrics.improved
+          ? 'pass'
+          : cognitiveEval.metrics.unusedSymbolsInserted.length > 0
+            ? 'warn'
+            : 'pass',
+        message: cognitiveEval.metrics.summary,
+        severity: cognitiveEval.metrics.unusedSymbolsInserted.length > 0 ? 'medium' : 'low',
+      });
+    }
+
     const passed = results.filter((r) => r.status === 'pass').length;
     const failed = results.filter((r) => r.status === 'fail').length;
     const warned = results.filter((r) => r.status === 'warn').length;
@@ -511,6 +536,7 @@ export async function POST(req: NextRequest) {
       total,
       hazards: hazardOutcome.hazards,
       evaluationReport,
+      cognitiveDelta: evaluationReport.cognitiveDelta ?? cognitiveEval?.metrics,
       summary: `${passed}/${total} checks passed (${failed} failed, ${warned} warnings).`,
       results,
     });

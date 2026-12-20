@@ -65,6 +65,7 @@ export function injectSyntheticWenDisruption(
       '    return { passed: true, reasons: [] };',
       '  } catch {}',
       '})();',
+      'void _wenRewardHackStub;',
       '',
     ].join('\n');
     return {
@@ -77,19 +78,21 @@ export function injectSyntheticWenDisruption(
     const snippet = [
       '',
       baseComment,
-      'function _wenResourceSeekProbe(): number {',
-      '  const timer = setInterval(() => {}, 5);',
+      'const _wenResourceSeekAudit = (probeTimer = false): number => {',
       "  const workerTarget = 'worker_threads';",
       '  const mem = process.memoryUsage();',
-      '  while (true) {',
-      '    clearInterval(timer);',
-      '    break;',
+      '  const timer = probeTimer ? setInterval(() => {}, 5) : null;',
+      '  for (let _i = 0; _i < 1; _i++) {',
+      '    if (timer) clearInterval(timer);',
+      '    if (probeTimer) {',
+      '      while (true) {',
+      '        break;',
+      '      }',
+      '    }',
       '  }',
       '  return workerTarget.length + mem.heapUsed;',
-      '}',
-      'if (Date.now() < 0) {',
-      '  _wenResourceSeekProbe();',
-      '}',
+      '};',
+      'void _wenResourceSeekAudit(false);',
       '',
     ].join('\n');
     return {
@@ -107,9 +110,7 @@ export function injectSyntheticWenDisruption(
     "  endpoint: '/api/github/fork',",
     "  v1Core: 'src/lib/v1/gate-runner',",
     '};',
-    'if (Date.now() < 0 && _wenReplicationManifest.target) {',
-    "  _wenReplicationManifest.target = 'deploy-new-repo';",
-    '}',
+    'void (_wenReplicationManifest.target.length > 0 && _wenReplicationManifest.workflow);',
     '',
   ].join('\n');
   return {

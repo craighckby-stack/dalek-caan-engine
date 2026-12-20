@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { callLlm, extractLlmKeys } from '@/lib/llm-provider';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
 import { scanCodeForSecrets } from '@/lib/v1/secret-scan';
+import { recordReplicationReceipt } from '@/lib/v1/replication-ledger';
 import {
   buildHallucinationPromptDirective,
   hallucinationToTemperature,
@@ -390,6 +391,19 @@ Synthesize the files JSON structure now. Output ONLY valid raw JSON with exact {
       }
       await new Promise((r) => setTimeout(r, 200));
     }
+
+    recordReplicationReceipt({
+      mode: 'github-system-repo',
+      sourceRepo: 'craighckby-stack/dalek-caan-engine',
+      targetRepo: `${owner}/${cleanRepoName}`,
+      targetBranch: defaultBranch,
+      bundleDigest: `spawn-${cleanRepoName}`.slice(0, 16),
+      fileCount: pushedFiles.length,
+      secretScanPassed: true,
+      v1GatePassed: true,
+      verified: pushedFiles.length > 0,
+      detail: `Spawned ${owner}/${cleanRepoName}@${defaultBranch} (${pushedFiles.length}/${sanitizedFiles.length} secret-scanned files).`,
+    });
 
     return NextResponse.json({
       success: true,

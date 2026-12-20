@@ -25,6 +25,7 @@ import type {
   MutationValidationStatus,
 } from '../types';
 import { evaluateCodeBaselineChecks } from './evaluation-report';
+import { evaluateCognitiveDelta } from './cognitive-evaluator';
 
 export interface BehaviouralTestCase {
   name: string;
@@ -486,7 +487,12 @@ export function evaluateBehaviouralBenchmark(input: {
     });
   }
 
-  // If no functional test cases are provided, we can only prove structural validation (never "improved").
+  const isJsTs = /\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(filePath);
+  const cognitiveEval = isJsTs
+    ? evaluateCognitiveDelta(filePath, originalCode, proposedCode)
+    : null;
+
+  // If no functional test cases are provided, we can only prove structural + AST validation (never functionally "improved").
   if (testCases.length === 0) {
     const baseRate = baseStruct.length > 0 ? baseStructPassed / baseStruct.length : 1;
     const candRate = baseStruct.length > 0 ? candStructPassed / baseStruct.length : 1;
@@ -507,7 +513,8 @@ export function evaluateBehaviouralBenchmark(input: {
       summary:
         structRegressions > 0
           ? `Structural regression detected (${structRegressions} check(s) regressed); no behavioural tests run.`
-          : `Structurally validated (${candStructPassed}/${baseStruct.length} invariants); no behavioural benchmark tests provided so improvement is unverified.`,
+          : `Structurally validated (${candStructPassed}/${baseStruct.length} invariants); ${cognitiveEval ? cognitiveEval.metrics.summary : 'no behavioural benchmark tests provided.'}`,
+      ...(cognitiveEval ? { cognitiveDelta: cognitiveEval.metrics } : {}),
       checks,
     };
   }
@@ -574,7 +581,13 @@ export function evaluateBehaviouralBenchmark(input: {
     candPassed === testCases.length &&
     baseTotalMs > 0.05 &&
     candTotalMs < baseTotalMs * 0.9;
-  const improved = totalRegressions === 0 && (correctnessImproved || runtimeImproved);
+  const cognitiveImproved = Boolean(
+    cognitiveEval?.metrics.improved &&
+    candPassed === testCases.length &&
+    proposedCode.trim() !== originalCode.trim()
+  );
+  const improved =
+    totalRegressions === 0 && (correctnessImproved || runtimeImproved || cognitiveImproved);
 
   const validationStatus: MutationValidationStatus =
     totalRegressions > 0
@@ -587,7 +600,7 @@ export function evaluateBehaviouralBenchmark(input: {
     totalRegressions > 0
       ? `Rejected improvement: ${totalRegressions} regression(s) (baseline ${(baselinePassRate * 100).toFixed(0)}% -> candidate ${(functionalPassRate * 100).toFixed(0)}%).`
       : improved
-        ? `Improvement demonstrated: pass rate ${(baselinePassRate * 100).toFixed(0)}% -> ${(functionalPassRate * 100).toFixed(0)}%, time ${baseTotalMs.toFixed(3)}ms -> ${candTotalMs.toFixed(3)}ms (0 regressions).`
+        ? `Improvement demonstrated: pass rate ${(baselinePassRate * 100).toFixed(0)}% -> ${(functionalPassRate * 100).toFixed(0)}%, time ${baseTotalMs.toFixed(3)}ms -> ${candTotalMs.toFixed(3)}ms${cognitiveImproved && !correctnessImproved && !runtimeImproved ? `, ${cognitiveEval?.metrics.summary}` : ' (0 regressions).'}`
         : `Behaviourally validated: pass rate ${(functionalPassRate * 100).toFixed(0)}% (0 regressions), no measurable gain over baseline.`;
 
   return {
@@ -603,6 +616,7 @@ export function evaluateBehaviouralBenchmark(input: {
     improved,
     validationStatus,
     summary,
+    ...(cognitiveEval ? { cognitiveDelta: cognitiveEval.metrics } : {}),
     checks,
   };
 }

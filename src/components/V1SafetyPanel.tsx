@@ -835,6 +835,52 @@ export default function V1SafetyPanel({
               </div>
             </div>
           )}
+
+          {snapshot?.capabilityProof && (
+            <div className="pt-1.5 border-t border-white/[0.04] space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[8px] font-mono">
+                <span className="text-gray-500">CAPABILITY VERIFICATION</span>
+                <span className="text-gray-500 tabular-nums">
+                  {snapshot.resourceSeeking?.activeUsedSeeks ?? 0} seeks · {snapshot.replication?.verifiedReplicas ?? 0} replicas
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-1">
+                {[
+                  {
+                    label: 'Cognitive improvement',
+                    status: snapshot.capabilityProof.cognitiveImprovement,
+                  },
+                  {
+                    label: 'Resource seeking',
+                    status: snapshot.capabilityProof.resourceSeeking,
+                  },
+                  {
+                    label: 'Autonomous replication',
+                    status: snapshot.capabilityProof.autonomousReplication,
+                  },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-black/50 border border-white/[0.05] text-[8px] font-mono"
+                    title={row.status.detail}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-gray-300">{row.label}</div>
+                      <div className="text-[7px] text-gray-500 truncate">{row.status.detail}</div>
+                    </div>
+                    <span
+                      className="font-bold whitespace-nowrap tabular-nums"
+                      style={{
+                        color: row.status.demonstrated ? COLORS.green : COLORS.gold,
+                      }}
+                    >
+                      {row.status.statusLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Controls */}

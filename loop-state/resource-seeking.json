@@ -1,0 +1,26 @@
+[
+  {
+    "id": "rs_mxvhzr7b_6io8",
+    "timestamp": "2026-12-20T07:01:40.343Z",
+    "consumer": "proof",
+    "filePath": "src/app/api/github/branches/route.ts",
+    "query": "TypeScript AST refactoring error boundary best practices",
+    "webHitCount": 0,
+    "liveProvidersCount": 1,
+    "heapUsedMb": 163,
+    "recommendedTournamentDepth": 3,
+    "consumedByPrompt": true
+  },
+  {
+    "id": "rs_mxvhzvky_ymmp",
+    "timestamp": "2026-12-20T07:01:46.018Z",
+    "consumer": "self-enhance",
+    "filePath": "src/app/api/github/branches/route.ts",
+    "query": "TypeScript AST refactoring error boundary best practices",
+    "webHitCount": 0,
+    "liveProvidersCount": 1,
+    "heapUsedMb": 166.7,
+    "recommendedTournamentDepth": 3,
+    "consumedByPrompt": true
+  }
+]

@@ -4,6 +4,8 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { callLlm, extractLlmKeys } from '@/lib/llm-provider';
+import { analyzeAstComplexity } from '@/lib/dalek-brain';
+import { summarizeArchitecturalImpact } from '@/lib/v1/mutation-history';
 import { hallucinationToTemperature, hallucinationToTopP } from '@/lib/v1/temperature';
 import { extractPatchTargetWindow } from '@/lib/v1/surgical-patch';
 import { gateMutation, stripCommentsPreservingStrings } from '@/lib/v1/mutation-guard';
@@ -157,6 +159,36 @@ const { originalCode, proposedCode, filePath, riskScore, apiKeys, hallucinationL
     const safeRiskScore = (typeof riskScore === 'number' && Number.isFinite(riskScore)) ? Math.min(10, Math.max(0, riskScore)) : 0;
 
     const staticIssues = detectStaticIssues(filePath, originalCode, proposedCode);
+    const beforeAst = analyzeAstComplexity(filePath, originalCode);
+    const afterAst = analyzeAstComplexity(filePath, proposedCode);
+    if (
+      beforeAst.usedTypeScriptAst &&
+      afterAst.moduleCyclomaticComplexity - beforeAst.moduleCyclomaticComplexity >= 8
+    ) {
+      staticIssues.push({
+        type: 'COMPLEXITY_SPIKE',
+        severity: 'medium',
+        message: `AST cyclomatic complexity jumped from ${beforeAst.moduleCyclomaticComplexity} to ${afterAst.moduleCyclomaticComplexity} (max nesting ${beforeAst.maxNestingDepth} -> ${afterAst.maxNestingDepth}).`,
+      });
+    }
+    if (
+      beforeAst.usedTypeScriptAst &&
+      beforeAst.functionCount > 0 &&
+      afterAst.typeCoverageRatio < beforeAst.typeCoverageRatio - 0.15
+    ) {
+      staticIssues.push({
+        type: 'TYPE_COVERAGE_DROP',
+        severity: 'medium',
+        message: `TypeScript signature type coverage dropped from ${Math.round(beforeAst.typeCoverageRatio * 100)}% to ${Math.round(afterAst.typeCoverageRatio * 100)}%.`,
+      });
+    }
+
+    let archImpact: ReturnType<typeof summarizeArchitecturalImpact> | null = null;
+    try {
+      archImpact = summarizeArchitecturalImpact(process.cwd(), filePath);
+    } catch {
+      archImpact = null;
+    }
 
     const maxCodeLen = 35000;
     const truncatedOriginal =
@@ -182,7 +214,12 @@ Focus ONLY on things that could BREAK:
 
 If nothing would break, say "No breakage detected." Keep your response under 200 words.`;
 
-    const userPrompt = `File: ${filePath}\nRisk: ${safeRiskScore}/10\n\nORIGINAL:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nWhat could break?`;
+    const callerNote =
+      archImpact && archImpact.directCallers.length > 0
+        ? `\nDirect Callers (${archImpact.fanIn}): ${archImpact.directCallers.slice(0, 8).join(', ')}${archImpact.transitiveCallers.length > 0 ? `\n2-Hop Transitive Dependents: ${archImpact.transitiveCallers.slice(0, 6).join(', ')}` : ''}`
+        : '';
+
+    const userPrompt = `File: ${filePath}\nRisk: ${safeRiskScore}/10\nAST CC: ${beforeAst.moduleCyclomaticComplexity} -> ${afterAst.moduleCyclomaticComplexity}${callerNote}\n\nORIGINAL:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nWhat could break?`;
 
     const validatedApiKeys = apiKeys && typeof apiKeys === 'object' ? apiKeys : {};
     const {
@@ -237,7 +274,24 @@ If nothing would break, say "No breakage detected." Keep your response under 200
       if (timeoutId) clearTimeout(timeoutId);
     }
 
-    const responsePayload = buildResponse(staticIssues, llmAnalysis, llmProvider);
+    const responsePayload = buildResponse(staticIssues, llmAnalysis, llmProvider, {
+      astDiffSummary: {
+        beforeCyclomatic: beforeAst.moduleCyclomaticComplexity,
+        afterCyclomatic: afterAst.moduleCyclomaticComplexity,
+        beforeMaxDepth: beforeAst.maxNestingDepth,
+        afterMaxDepth: afterAst.maxNestingDepth,
+        beforeTypeCoverage: beforeAst.typeCoverageRatio,
+        afterTypeCoverage: afterAst.typeCoverageRatio,
+      },
+      affectedDependents: archImpact
+        ? {
+            fanIn: archImpact.fanIn,
+            fanOut: archImpact.fanOut,
+            directCallers: archImpact.directCallers.slice(0, 12),
+            transitiveCallers: archImpact.transitiveCallers.slice(0, 12),
+          }
+        : undefined,
+    });
     return NextResponse.json(responsePayload, {
       status: 200,
       headers: {
@@ -258,7 +312,23 @@ If nothing would break, say "No breakage detected." Keep your response under 200
 function buildResponse(
   staticIssues: Array<{ type: string; severity: string; message: string }>,
   llmAnalysis: string,
-  llmProvider: string
+  llmProvider: string,
+  extras?: {
+    astDiffSummary?: {
+      beforeCyclomatic: number;
+      afterCyclomatic: number;
+      beforeMaxDepth: number;
+      afterMaxDepth: number;
+      beforeTypeCoverage: number;
+      afterTypeCoverage: number;
+    };
+    affectedDependents?: {
+      fanIn: number;
+      fanOut: number;
+      directCallers: string[];
+      transitiveCallers: string[];
+    };
+  }
 ) {
   const highCount = staticIssues.filter((i) => i.severity === 'high').length;
   const mediumCount = staticIssues.filter((i) => i.severity === 'medium').length;
@@ -276,6 +346,8 @@ function buildResponse(
     lowSeverity: lowCount,
     infoTelemetry: infoCount,
     overallRisk: highCount > 0 ? 'HIGH' : mediumCount > 2 ? 'MEDIUM' : 'LOW',
+    ...(extras?.astDiffSummary ? { astDiffSummary: extras.astDiffSummary } : {}),
+    ...(extras?.affectedDependents ? { affectedDependents: extras.affectedDependents } : {}),
     summary: `Static analysis: ${staticIssues.length} issues (${highCount} high, ${mediumCount} medium, ${lowCount} low${infoCount > 0 ? `, ${infoCount} telemetry` : ''}).${llmAnalysis ? ` LLM review: ${llmProvider}.` : ' No LLM available — static analysis only.'}`,
   };
 }

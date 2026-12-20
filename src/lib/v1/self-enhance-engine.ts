@@ -38,6 +38,7 @@ import {
 } from './web-search';
 import { buildEvaluationReportV2 } from './evaluation-report';
 import {
+  checkBehaviouralSandboxEligibility,
   evaluateBehaviouralBenchmark,
   type BehaviouralTestCase,
 } from './behavioural-evaluator';
@@ -358,9 +359,8 @@ export function sanitizeBehaviouralTestCases(raw: unknown): BehaviouralTestCase[
   return out;
 }
 
-function hasRuntimeModuleImports(code: string): boolean {
-  // Ignore TypeScript-only `import type` statements which vanish during transpilation.
-  return /^\s*(?:import\s+(?!type\b)|export\s+.+?\s+from\s+|const\s+.+?=\s*require\()/m.test(code);
+function isEligibleForBehaviouralSandbox(code: string): boolean {
+  return checkBehaviouralSandboxEligibility(code).eligible;
 }
 
 /**
@@ -371,9 +371,10 @@ function hasRuntimeModuleImports(code: string): boolean {
 export function filterBaselinePassingTestCases(
   filePath: string,
   originalCode: string,
-  candidates: BehaviouralTestCase[]
+  candidates: BehaviouralTestCase[],
+  projectRoot = process.cwd()
 ): BehaviouralTestCase[] {
-  if (candidates.length === 0 || hasRuntimeModuleImports(originalCode)) return [];
+  if (candidates.length === 0 || !isEligibleForBehaviouralSandbox(originalCode)) return [];
   const verified: BehaviouralTestCase[] = [];
   for (const tc of candidates) {
     const check = evaluateBehaviouralBenchmark({
@@ -381,6 +382,7 @@ export function filterBaselinePassingTestCases(
       originalCode,
       proposedCode: originalCode,
       testCases: [tc],
+      projectRoot,
     });
     if (check.testCaseCount === 1 && check.baselinePassRate === 1) {
       verified.push(tc);
@@ -394,11 +396,12 @@ function runSafeBehaviouralBenchmark(params: {
   originalCode: string;
   proposedCode: string;
   testCases: BehaviouralTestCase[];
+  projectRoot?: string;
 }) {
   const usableCases =
     params.testCases.length > 0 &&
-    !hasRuntimeModuleImports(params.originalCode) &&
-    !hasRuntimeModuleImports(params.proposedCode)
+    isEligibleForBehaviouralSandbox(params.originalCode) &&
+    isEligibleForBehaviouralSandbox(params.proposedCode)
       ? params.testCases
       : [];
   const result = evaluateBehaviouralBenchmark({
@@ -406,19 +409,27 @@ function runSafeBehaviouralBenchmark(params: {
     originalCode: params.originalCode,
     proposedCode: params.proposedCode,
     testCases: usableCases,
+    projectRoot: params.projectRoot,
   });
-  // If every sandbox case failed purely on missing CommonJS require(), fall back to honest structural status.
+  // If every sandbox case failed purely on missing external/sandbox module resolution, fall back to honest structural status.
   if (
     usableCases.length > 0 &&
     result.checks
       .filter((c) => c.name.startsWith('behaviour:'))
-      .every((c) => c.baselineDetail.includes('require is not defined') || c.candidateDetail.includes('require is not defined'))
+      .every(
+        (c) =>
+          c.baselineDetail.includes('require is not defined') ||
+          c.candidateDetail.includes('require is not defined') ||
+          c.baselineDetail.includes('Sandbox: module') ||
+          c.candidateDetail.includes('Sandbox: module')
+      )
   ) {
     return evaluateBehaviouralBenchmark({
       filePath: params.filePath,
       originalCode: params.originalCode,
       proposedCode: params.proposedCode,
       testCases: [],
+      projectRoot: params.projectRoot,
     });
   }
   return result;
@@ -915,8 +926,8 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       externalLlmAvailable &&
       !wenCategory &&
       /\.(?:tsx?|jsx?)$/i.test(relPath) &&
-      !hasRuntimeModuleImports(originalCode) &&
-      /\bexport\s+(?:function|const)\s+[A-Za-z_$]/.test(originalCode) &&
+      isEligibleForBehaviouralSandbox(originalCode) &&
+      /\bexport\s+(?:async\s+)?(?:function|const)\s+[A-Za-z_$]/.test(originalCode) &&
       (!dryRun || tournamentSize > 1)
     ) {
       try {
@@ -929,7 +940,7 @@ Return ONLY valid JSON:
     { "name": "concise case description", "exportName": "exactExportedFunctionName", "args": [/* JSON values */], "expected": /* expected return value */ }
   ]
 }
-Include up to 5 pure test cases for exported functions that DO NOT rely on external I/O, timers, network, or imports.`,
+Include up to 5 pure synchronous test cases for exported functions (local helper imports are resolved automatically; avoid network, database, or filesystem write side effects).`,
           userPrompt: `FILE: ${relPath}\n\nBASELINE_SOURCE:\n${testFence}${fenceTag}\n${originalCode.slice(0, 12000)}\n${testFence}`,
           geminiApiKey,
           geminiModel,
@@ -947,7 +958,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
         if (testGenRes.text && !testGenRes.isFallback) {
           const parsedTests = parseLlmJsonResponse(testGenRes.text);
           const candidateCases = sanitizeBehaviouralTestCases(parsedTests?.testCases);
-          llmTestCases = filterBaselinePassingTestCases(relPath, originalCode, candidateCases);
+          llmTestCases = filterBaselinePassingTestCases(relPath, originalCode, candidateCases, projectRoot);
         }
       } catch {
         // Test generation is best-effort; fallback remains honest structural validation.
@@ -1200,6 +1211,7 @@ Return ONLY valid JSON:
         originalCode,
         proposedCode: candCode,
         testCases: llmTestCases,
+        projectRoot,
       });
       candReport.behaviouralBenchmark = candBench;
 
@@ -1439,6 +1451,7 @@ Return ONLY valid JSON:
             originalCode,
             proposedCode,
             testCases: llmTestCases,
+            projectRoot,
           })
         : winner.behaviouralBenchmark;
     evaluationReport.behaviouralBenchmark = behaviouralBenchmark;
@@ -1652,6 +1665,7 @@ Return ONLY valid JSON:
                   originalCode,
                   proposedCode: candidateRepaired,
                   testCases: llmTestCases,
+                  projectRoot,
                 });
                 repEval.behaviouralBenchmark = repBench;
                 const repHasReg = !bypassGateChain && repEval.regressionSummary.regressions > 0;

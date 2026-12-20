@@ -1517,6 +1517,72 @@ async function runTests() {
       assert.ok(formatIntelligenceContext('src/lib/sample.ts', intelRoot).includes('COMPOUNDING BRAIN INTELLIGENCE'));
       const brainSync = await syncIntelligenceToBrainSubstrate(nextIntel);
       assert.equal(brainSync.chunkCount, 2);
+
+      // Deep AST Complexity, Cross-File 2-Hop Contracts & Local-Import Behavioural Testing
+      const { analyzeAstComplexity } = await import('../src/lib/dalek-brain');
+      const { summarizeArchitecturalImpact } = await import('../src/lib/v1/mutation-history');
+      const { checkBehaviouralSandboxEligibility, evaluateBehaviouralBenchmark } = await import(
+        '../src/lib/v1/behavioural-evaluator'
+      );
+
+      const astSample = [
+        'export function branchy(a: number, b: number): number {',
+        '  if (a > 0 && b > 0) {',
+        '    for (let i = 0; i < a; i++) {',
+        '      if (i % 2 === 0) return i;',
+        '    }',
+        '  }',
+        '  return a || b;',
+        '}',
+      ].join('\n');
+      const astRep = analyzeAstComplexity('src/lib/branchy.ts', astSample);
+      assert.equal(astRep.usedTypeScriptAst, true);
+      assert.ok(astRep.hotspots[0].cyclomaticComplexity >= 6, 'AST must measure real cyclomatic branches');
+      assert.equal(astRep.maxNestingDepth, 3, 'AST must measure exact control-flow nesting depth');
+
+      const archRoot = createRoot();
+      fs.mkdirSync(path.join(archRoot, 'src/services'), { recursive: true });
+      fs.writeFileSync(
+        path.join(archRoot, 'src/services/consumer.ts'),
+        "import { Widget } from '@/components/Widget';\nexport const w = Widget();\n",
+        'utf8'
+      );
+      const archImpact = summarizeArchitecturalImpact(archRoot, 'src/lib/sample.ts');
+      assert.ok(archImpact.directCallers.includes('src/components/Widget.tsx'));
+      assert.ok(
+        archImpact.transitiveCallers.includes('src/services/consumer.ts'),
+        'Architecture mapper must discover 2-hop transitive dependents'
+      );
+
+      const importingModOrig = [
+        "import { add } from '@/lib/sample';",
+        'export function addDouble(a: number, b: number): number {',
+        '  return add(a, b) * 2;',
+        '}',
+      ].join('\n');
+      const importingModNext = [
+        "import { add } from '@/lib/sample';",
+        'export function addDouble(a: number, b: number): number {',
+        '  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;',
+        '  return add(a, b) * 2;',
+        '}',
+      ].join('\n');
+      assert.equal(checkBehaviouralSandboxEligibility(importingModOrig).eligible, true);
+      const crossModBench = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/double.ts',
+        originalCode: importingModOrig,
+        proposedCode: importingModNext,
+        projectRoot: archRoot,
+        testCases: [
+          { name: 'normal pair', exportName: 'addDouble', args: [2, 3], expected: 10 },
+          { name: 'nan guard', exportName: 'addDouble', args: [NaN, 3], expected: 0 },
+        ],
+      });
+      assert.equal(
+        crossModBench.validationStatus,
+        'improved',
+        `Cross-module behavioural evaluator must support @/ local imports cleanly (got: ${crossModBench.summary})`
+      );
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

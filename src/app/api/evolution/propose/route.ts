@@ -19,6 +19,7 @@ import {
   distillIntelligenceFromCycle,
   formatIntelligenceContext,
 } from '@/lib/v1/intelligence-store';
+import { buildLocalDependencyContext } from '@/lib/v1/mutation-history';
 import { stripThinkingTags, normalizeEscapedNewlines } from '@/lib/v1/surgical-patch';
 import { recordHazardAttempt } from '@/lib/v1/hazard-ledger';
 import { createV1CounterPatch } from '@/lib/v1/counter-patch';
@@ -249,6 +250,12 @@ export async function POST(req: NextRequest) {
 
     const intelligenceContext = formatIntelligenceContext(filePath);
     const intelligenceSection = intelligenceContext ? `\n\n${intelligenceContext}` : '';
+    const sanitizedTargetPath = sanitizeRepoFilePath(filePath);
+    const crossFileContext =
+      !genesisMode && sanitizedTargetPath
+        ? buildLocalDependencyContext(process.cwd(), sanitizedTargetPath)
+        : '';
+    const crossFileSection = crossFileContext ? `\n\n${crossFileContext}` : '';
 
     let webSearchContextStr = '';
     const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
@@ -293,7 +300,7 @@ Do NOT attempt to rewrite the entire file. Inspect the AST-extracted section win
 
 File path: ${filePath}`;
 
-      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}${intelligenceSection}${webSearchContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
+      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}${crossFileSection}${intelligenceSection}${webSearchContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
     } else {
       proposeSystemPrompt = genesisMode
         ? `You are the DALEK CAAN Architectural Engine.
@@ -360,7 +367,7 @@ Your response MUST be in this exact JSON format (no markdown, no code fences):
 File path: ${filePath}`;
 
       const fence = fileContent.includes('```') ? '````' : '```';
-      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}${intelligenceSection}${webSearchContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
+      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}${crossFileSection}${intelligenceSection}${webSearchContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
     }
 
     const {

@@ -11,7 +11,9 @@ import {
 import { selectProposalMode } from '../proposal-modes';
 import {
   buildDgmLineageSummaryFromEntries,
+  buildLocalDependencyContext,
   computeProposalModeStats,
+  summarizeArchitecturalImpact,
 } from '../mutation-history';
 import {
   detectSourceLanguage,
@@ -32,9 +34,27 @@ import {
 } from '../intelligence-store';
 import { CUSTOM_ENGINEERING_DIRECTIVE, DEFAULT_PROMPTS } from '../../default-prompts';
 import { DALEK_CAAN_SYSTEM_PROMPT } from '../../constants';
-import { dalekBrainAnalyze } from '../../dalek-brain';
+import { analyzeAstComplexity, dalekBrainAnalyze, extractTsExportedSignatures } from '../../dalek-brain';
 import { runGateChain } from '../gate-runner';
-import { buildEvaluationReportV2 } from '../evaluation-report';
+import { buildEvaluationReportV2, classifyTransition, evaluateCodeBaselineChecks } from '../evaluation-report';
+import {
+  checkBehaviouralSandboxEligibility,
+  evaluateBehaviouralBenchmark,
+} from '../behavioural-evaluator';
+import {
+  applySurgicalPatches,
+  extractPatchTargetWindow,
+  normalizeEscapedNewlines,
+} from '../surgical-patch';
+import { evaluateAstDiff } from '../ast-diff-gate';
+import { classifyScanExclusion, sortScannedFilesByPriority } from '../scan-filter';
+import {
+  isValidBranchName,
+  isValidGithubOwner,
+  isValidGithubRepo,
+  resolveConfinedRebootPath,
+  validateGithubToken,
+} from '../../github-validation';
 
 describe('web-search', () => {
   it('only builds error queries for searchable compiler or runtime errors', () => {
@@ -266,4 +286,231 @@ describe('compounding intelligence, custom engineering directives & tournament r
     expect(ranked[0].analysis).toBe('verified improved');
   });
 });
+
+describe('deep AST complexity analysis, cross-file architecture, and importing-module behavioural testing', () => {
+  it('computes accurate TypeScript cyclomatic complexity, nesting depth, hotspots, and type coverage', () => {
+    const sampleTs = [
+      'export interface SampleCfg { limit: number; mode?: "fast" | "safe"; }',
+      'export function complexRouter(input: string, flag: boolean, cfg: SampleCfg): number {',
+      '  if (!input) return 0;',
+      '  if (flag && cfg.limit > 0) {',
+      '    for (let i = 0; i < cfg.limit; i++) {',
+      '      switch (input[i]) {',
+      '        case "a":',
+      '          if (i % 2 === 0 || cfg.mode === "safe") {',
+      '            return i;',
+      '          }',
+      '          break;',
+      '        case "b":',
+      '          return 2;',
+      '        default:',
+      '          break;',
+      '      }',
+      '    }',
+      '  } else if (cfg.mode === "fast") {',
+      '    return 1;',
+      '  }',
+      '  return cfg.limit ?? 5;',
+      '}',
+      'export const simple = (x: number): number => x + 1;',
+    ].join('\n');
+
+    const report = analyzeAstComplexity('src/lib/router.ts', sampleTs);
+    expect(report.usedTypeScriptAst).toBe(true);
+    expect(report.functionCount).toBe(2);
+    expect(report.hotspots[0].name).toBe('complexRouter');
+    expect(report.hotspots[0].cyclomaticComplexity).toBeGreaterThanOrEqual(10);
+    expect(report.maxNestingDepth).toBe(4);
+    expect(report.typeCoverageRatio).toBe(1);
+    expect(report.exportedSymbols).toContain('complexRouter');
+    expect(report.exportedSymbols).toContain('SampleCfg');
+
+    const sigs = extractTsExportedSignatures('src/lib/router.ts', sampleTs);
+    expect(sigs.some((s) => s.includes('function complexRouter('))).toBe(true);
+    expect(sigs.some((s) => s.includes('interface SampleCfg'))).toBe(true);
+
+    const analyzed = JSON.parse(dalekBrainAnalyze('File path: src/lib/router.ts', `SOURCE:\n${sampleTs}`)!);
+    expect(analyzed.astComplexity.usedTypeScriptAst).toBe(true);
+    expect(analyzed.astComplexity.hotspots[0].name).toBe('complexRouter');
+    expect(analyzed.analysis).toContain('AST Hotspots:');
+  });
+
+  it('maps upstream exported contracts, 1-hop callers, 2-hop transitive dependents, and AST hotspots', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-arch-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'src/lib'), { recursive: true });
+      fs.mkdirSync(path.join(tmpRoot, 'src/services'), { recursive: true });
+      fs.mkdirSync(path.join(tmpRoot, 'src/app'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/lib/base.ts'),
+        'export interface FormatOpts { upper?: boolean; }\nexport function normalizeLabel(s: string, opts?: FormatOpts): string { return opts?.upper ? s.toUpperCase() : s.trim(); }\n',
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/lib/core.ts'),
+        "import { normalizeLabel, type FormatOpts } from './base';\nexport function formatTitle(raw: string, opts?: FormatOpts): string {\n  if (!raw) return 'untitled';\n  return normalizeLabel(raw, opts);\n}\n",
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/services/card.ts'),
+        "import { formatTitle } from '@/lib/core';\nexport function renderCardTitle(name: string): string { return formatTitle(name, { upper: true }); }\n",
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/app/dashboard.ts'),
+        "import { renderCardTitle } from '@/services/card';\nexport const title = renderCardTitle('dalek');\n",
+        'utf8'
+      );
+
+      const impact = summarizeArchitecturalImpact(tmpRoot, 'src/lib/core.ts');
+      expect(impact.fanIn).toBe(1);
+      expect(impact.fanOut).toBe(1);
+      expect(impact.directCallers).toEqual(['src/services/card.ts']);
+      expect(impact.transitiveCallers).toEqual(['src/app/dashboard.ts']);
+      expect(impact.upstreamDependencies[0].filePath).toBe('src/lib/base.ts');
+      expect(impact.upstreamDependencies[0].exportedSignatures.some((s) => s.includes('function normalizeLabel'))).toBe(true);
+
+      const ctx = buildLocalDependencyContext(tmpRoot, 'src/lib/core.ts');
+      expect(ctx).toContain('UPSTREAM DEPENDENCY CONTRACTS');
+      expect(ctx).toContain('src/services/card.ts');
+      expect(ctx).toContain('TRANSITIVE 2-HOP DEPENDENTS: src/app/dashboard.ts');
+      expect(ctx).toContain('ARCHITECTURAL COUPLING & AST HOTSPOTS');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('runs autonomous behavioural benchmarks across src/ modules with @/ and relative runtime imports', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-behav-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'src/lib'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/lib/text-helper.ts'),
+        'export function clampWord(s: string): string { return s.trim().toLowerCase(); }\n',
+        'utf8'
+      );
+
+      const baselineModule = [
+        "import path from 'node:path';",
+        "import { clampWord } from '@/lib/text-helper';",
+        'export function buildKey(dir: string, name: string): string {',
+        '  return path.posix.join(dir, clampWord(name));',
+        '}',
+      ].join('\n');
+
+      const improvedModule = [
+        "import path from 'node:path';",
+        "import { clampWord } from '@/lib/text-helper';",
+        'export function buildKey(dir: string, name: string): string {',
+        '  const cleanDir = dir.trim() || "root";',
+        '  return path.posix.join(cleanDir, clampWord(name || "item"));',
+        '}',
+      ].join('\n');
+
+      const brokenModule = [
+        "import path from 'node:path';",
+        "import { clampWord } from '@/lib/text-helper';",
+        'export function buildKey(dir: string, name: string): string {',
+        '  return path.posix.join(dir, clampWord(name).toUpperCase());',
+        '}',
+      ].join('\n');
+
+      expect(checkBehaviouralSandboxEligibility(baselineModule).eligible).toBe(true);
+      expect(
+        checkBehaviouralSandboxEligibility("import React from 'react';\nexport const X = 1;").eligible
+      ).toBe(false);
+
+      const filtered = filterBaselinePassingTestCases(
+        'src/lib/key-builder.ts',
+        baselineModule,
+        [
+          { name: 'normalizes filename', exportName: 'buildKey', args: ['logs', ' Run.Log '], expected: 'logs/run.log' },
+          { name: 'wrong baseline expectation', exportName: 'buildKey', args: ['logs', 'a'], expected: 'wrong' },
+        ],
+        tmpRoot
+      );
+      expect(filtered).toHaveLength(1);
+      expect(filtered[0].name).toBe('normalizes filename');
+
+      const improvedBench = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/key-builder.ts',
+        originalCode: baselineModule,
+        proposedCode: improvedModule,
+        projectRoot: tmpRoot,
+        testCases: [
+          { name: 'normalizes filename', exportName: 'buildKey', args: ['logs', ' Run.Log '], expected: 'logs/run.log' },
+          { name: 'handles empty dir & name', exportName: 'buildKey', args: ['  ', ''], expected: 'root/item' },
+        ],
+      });
+      expect(improvedBench.validationStatus).toBe('improved');
+      expect(improvedBench.improved).toBe(true);
+      expect(improvedBench.regressionCount).toBe(0);
+
+      const regressedBench = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/key-builder.ts',
+        originalCode: baselineModule,
+        proposedCode: brokenModule,
+        projectRoot: tmpRoot,
+        testCases: filtered,
+      });
+      expect(regressedBench.validationStatus).toBe('regressed');
+      expect(regressedBench.regressionCount).toBeGreaterThanOrEqual(1);
+
+      // Verify real workspace importing modules (e.g. src/lib/github-validation.ts importing path) execute directly in sandbox
+      const realGithubVal = fs.readFileSync(path.join(process.cwd(), 'src/lib/github-validation.ts'), 'utf8');
+      const realFiltered = filterBaselinePassingTestCases(
+        'src/lib/github-validation.ts',
+        realGithubVal,
+        [
+          { name: 'blocks path traversal', exportName: 'sanitizeRepoFilePath', args: ['../etc/passwd'], expected: null },
+          { name: 'allows src path', exportName: 'sanitizeRepoFilePath', args: ['src/lib/a.ts'], expected: 'src/lib/a.ts' },
+        ],
+        process.cwd()
+      );
+      expect(realFiltered).toHaveLength(2);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('covers core exported utilities across additional src/ modules (surgical-patch, evaluation-report, github-validation, scan-filter, ast-diff-gate)', () => {
+    // surgical-patch windowing & escaped newline recovery
+    const bigSrc = Array.from({ length: 120 }, (_, i) => `export function fn${i}(x: number): number { return x + ${i}; }`).join('\n\n');
+    const win = extractPatchTargetWindow(bigSrc, 'src/lib/big.ts', { maxWindowChars: 6000, focusSeed: 1 });
+    expect(win.strategy).toBe('ast-sections');
+    expect(win.sectionLabels.length).toBeGreaterThan(0);
+    expect(normalizeEscapedNewlines('const a = 1;\\nconst b = 2;')).toBe('const a = 1;\nconst b = 2;');
+    const patchRes = applySurgicalPatches('const a = 1;\nconst b = 2;', [
+      { searchBlock: 'const a = 1;\nconst b = 2;', replaceBlock: 'const a = 10;\nconst b = 2;' },
+    ]);
+    expect(patchRes.ok).toBe(true);
+
+    // evaluation-report baseline checks & transition classification
+    expect(classifyTransition('fail', 'pass')).toBe('FAIL_TO_PASS');
+    expect(classifyTransition('pass', 'fail')).toBe('PASS_TO_FAIL');
+    const baseChecks = evaluateCodeBaselineChecks('export const ok = 1;\n', 'src/lib/ok.ts');
+    expect(baseChecks.every((c) => c.status === 'pass')).toBe(true);
+
+    // github-validation guards
+    expect(validateGithubToken('ghp_valid_token_12345')).toBe(true);
+    expect(validateGithubToken('')).toBe(false);
+    expect(isValidGithubOwner('craighckby-stack')).toBe(true);
+    expect(isValidGithubRepo('dalek-caan-engine')).toBe(true);
+    expect(isValidBranchName('main')).toBe(true);
+    expect(isValidBranchName('feat..bad')).toBe(false);
+    expect(resolveConfinedRebootPath('/repo', '.env')).toBeNull();
+    expect(resolveConfinedRebootPath('/repo', 'src/lib/ok.ts')).toBe('/repo/src/lib/ok.ts');
+
+    // scan-filter & ast-diff-gate
+    expect(classifyScanExclusion('node_modules/pkg/index.js')).toBe('dependenciesAndBuild');
+    const sorted = sortScannedFilesByPriority([
+      { path: 'README.md', size: 10, type: 'blob' },
+      { path: 'src/core.ts', size: 10, type: 'blob' },
+    ]);
+    expect(sorted[0].path).toBe('src/core.ts');
+    expect(evaluateAstDiff('src/a.ts', 'export type X = 1;', 'export type X = 2;').passed).toBe(false);
+  });
+});
+
 

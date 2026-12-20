@@ -10,6 +10,12 @@
  * - regressed (any baseline-passing check now fails)
  */
 
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import url from 'url';
+import util from 'util';
 import vm from 'vm';
 import { performance } from 'perf_hooks';
 import ts from 'typescript';
@@ -29,7 +35,73 @@ export interface BehaviouralTestCase {
   iterations?: number;
 }
 
-const SANDBOX_TIMEOUT_MS = 250;
+const SANDBOX_TIMEOUT_MS = 350;
+
+const SAFE_SANDBOX_BUILTINS = new Set([
+  'path',
+  'node:path',
+  'crypto',
+  'node:crypto',
+  'url',
+  'node:url',
+  'util',
+  'node:util',
+  'perf_hooks',
+  'node:perf_hooks',
+  'os',
+  'node:os',
+  'fs',
+  'node:fs',
+  'typescript',
+]);
+
+const SENSITIVE_SANDBOX_PATH_RE = /(?:^|\/)(?:\.env(?:\.|$)|\.git(?:\/|$)|prisma\/.*\.db$|token-vault)/i;
+
+function isLocalModuleSpecifier(specifier: string): boolean {
+  return specifier.startsWith('@/') || specifier.startsWith('./') || specifier.startsWith('../');
+}
+
+/**
+ * Checks whether a TS/JS module's runtime imports can execute safely inside the local behavioural VM sandbox.
+ * Type-only imports vanish during compilation and are ignored; local `@/`, `./`, `../` and safe pure built-ins are supported.
+ */
+export function checkBehaviouralSandboxEligibility(code: string): {
+  eligible: boolean;
+  unsupportedImports: string[];
+} {
+  const sf = ts.createSourceFile('probe.ts', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  const unsupported = new Set<string>();
+
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      if (stmt.importClause?.isTypeOnly) continue;
+      const spec = stmt.moduleSpecifier.text;
+      if (
+        spec === '@/lib/db' ||
+        spec === '@/lib/token-vault' ||
+        spec.startsWith('@/app/') ||
+        (!isLocalModuleSpecifier(spec) && !SAFE_SANDBOX_BUILTINS.has(spec))
+      ) {
+        unsupported.add(spec);
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      !stmt.isTypeOnly
+    ) {
+      const spec = stmt.moduleSpecifier.text;
+      if (!isLocalModuleSpecifier(spec) && !SAFE_SANDBOX_BUILTINS.has(spec)) {
+        unsupported.add(spec);
+      }
+    }
+  }
+
+  return {
+    eligible: unsupported.size === 0,
+    unsupportedImports: [...unsupported],
+  };
+}
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -73,14 +145,115 @@ function compileToCjs(source: string, filePath: string): { ok: boolean; code: st
   return { ok: true, code: result.outputText };
 }
 
-function runSingleCaseInSandbox(
-  compiledCode: string,
-  tc: BehaviouralTestCase
-): { passed: boolean; threw: boolean; elapsedMs: number; detail: string } {
-  const moduleObj = { exports: {} as Record<string, unknown> };
-  const sandbox = {
+function createReadOnlySandboxFs(rootResolved: string | null) {
+  const tmpResolved = path.resolve(os.tmpdir());
+  const assertSafeReadPath = (rawPath: fs.PathLike): string => {
+    const target = path.resolve(String(rawPath));
+    const norm = target.replace(/\\/g, '/');
+    if (SENSITIVE_SANDBOX_PATH_RE.test(norm)) {
+      throw new Error('Sandbox: reading sensitive credential or database files is blocked.');
+    }
+    const inRoot = Boolean(rootResolved && (target === rootResolved || target.startsWith(rootResolved + path.sep)));
+    const inTmp = target === tmpResolved || target.startsWith(tmpResolved + path.sep);
+    if (!inRoot && !inTmp) {
+      throw new Error('Sandbox: reading files outside workspace or tmpdir is blocked.');
+    }
+    return target;
+  };
+  const blockWrite = () => {
+    throw new Error('Sandbox: filesystem write operations are blocked in behavioural evaluator.');
+  };
+
+  const sandboxFs = {
+    existsSync: (p: fs.PathLike) => {
+      try {
+        return fs.existsSync(assertSafeReadPath(p));
+      } catch {
+        return false;
+      }
+    },
+    readFileSync: (p: fs.PathLike, options?: Parameters<typeof fs.readFileSync>[1]) =>
+      fs.readFileSync(assertSafeReadPath(p), options),
+    statSync: (p: fs.PathLike) => fs.statSync(assertSafeReadPath(p)),
+    lstatSync: (p: fs.PathLike) => fs.lstatSync(assertSafeReadPath(p)),
+    readdirSync: (p: fs.PathLike, options?: Parameters<typeof fs.readdirSync>[1]) =>
+      fs.readdirSync(assertSafeReadPath(p), options as never),
+    writeFileSync: blockWrite,
+    appendFileSync: blockWrite,
+    renameSync: blockWrite,
+    unlinkSync: blockWrite,
+    rmSync: blockWrite,
+    rmdirSync: blockWrite,
+    mkdirSync: blockWrite,
+    copyFileSync: blockWrite,
+  };
+  return { ...sandboxFs, default: sandboxFs };
+}
+
+function normalizeRelPosix(filePath: string): string {
+  return filePath.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+}
+
+function resolveProjectModuleRelPath(
+  rootResolved: string,
+  callerRelPath: string,
+  specifier: string
+): string | null {
+  let baseRel: string | null = null;
+  if (specifier.startsWith('@/')) {
+    baseRel = `src/${specifier.slice(2)}`;
+  } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    const callerDir = path.posix.dirname(normalizeRelPosix(callerRelPath));
+    baseRel = path.posix.normalize(path.posix.join(callerDir, specifier));
+  }
+  if (!baseRel) return null;
+
+  const cleanBase = baseRel.replace(/\/+$/, '');
+  const tryExts = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js'];
+  for (const suffix of tryExts) {
+    const candidateRel = `${cleanBase}${suffix}`;
+    const abs = path.resolve(rootResolved, candidateRel);
+    if (!abs.startsWith(rootResolved + path.sep)) continue;
+    try {
+      if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+        return candidateRel;
+      }
+    } catch {
+      // Ignore stat failures
+    }
+  }
+  return null;
+}
+
+function createSandboxContextEnvironment(
+  moduleObj: { exports: Record<string, unknown> },
+  sandboxRequire: (specifier: string) => unknown
+) {
+  const noopConsole = {
+    log: () => {},
+    warn: () => {},
+    error: () => {},
+    info: () => {},
+    debug: () => {},
+  };
+  const safeProcess = {
+    env: Object.freeze({}),
+    platform: process.platform,
+    version: process.version,
+    pid: process.pid,
+    cwd: () => '/sandbox',
+  };
+  return {
     module: moduleObj,
     exports: moduleObj.exports,
+    require: sandboxRequire,
+    console: noopConsole,
+    process: safeProcess,
+    Buffer,
+    TextEncoder,
+    TextDecoder,
+    URL,
+    URLSearchParams,
     Number,
     String,
     Boolean,
@@ -92,18 +265,124 @@ function runSingleCaseInSandbox(
     RegExp,
     Map,
     Set,
+    WeakMap,
+    WeakSet,
     Error,
     TypeError,
     RangeError,
+    SyntaxError,
+    Promise,
   };
-  const context = vm.createContext(sandbox, {
-    codeGeneration: { strings: false, wasm: false },
+}
+
+interface SandboxModuleRunner {
+  entryExports: Record<string, unknown>;
+}
+
+function executeModuleGraphInSandbox(params: {
+  entryFilePath: string;
+  entryCompiledCode: string;
+  projectRoot?: string;
+  depCompileCache: Map<string, { ok: boolean; code: string; error?: string }>;
+}): SandboxModuleRunner {
+  const normalizedEntry = normalizeRelPosix(params.entryFilePath);
+  const rootResolved = params.projectRoot ? path.resolve(params.projectRoot) : null;
+  const loadedModules = new Map<string, { exports: Record<string, unknown> }>();
+  const readOnlyFs = createReadOnlySandboxFs(rootResolved);
+
+  const makeRequireForFile = (callerRelPath: string) => {
+    return (specifier: string): unknown => {
+      if (specifier === 'path' || specifier === 'node:path') return { ...path, default: path };
+      if (specifier === 'crypto' || specifier === 'node:crypto') return { ...crypto, default: crypto };
+      if (specifier === 'url' || specifier === 'node:url') return { ...url, default: url };
+      if (specifier === 'util' || specifier === 'node:util') return { ...util, default: util };
+      if (specifier === 'perf_hooks' || specifier === 'node:perf_hooks') return { performance };
+      if (specifier === 'os' || specifier === 'node:os') return { ...os, default: os };
+      if (specifier === 'fs' || specifier === 'node:fs') return readOnlyFs;
+      if (specifier === 'typescript') return Object.assign(ts, { default: ts });
+
+      if (!isLocalModuleSpecifier(specifier)) {
+        throw new Error(`Sandbox: module "${specifier}" is not permitted in pure behavioural sandbox`);
+      }
+      if (specifier === '@/lib/db' || specifier === '@/lib/token-vault' || specifier.startsWith('@/app/')) {
+        throw new Error(`Sandbox: stateful/server module "${specifier}" is excluded from pure behavioural sandbox`);
+      }
+      if (!rootResolved) {
+        throw new Error(`Sandbox: cannot resolve local module "${specifier}" without projectRoot`);
+      }
+
+      const resolvedRel = resolveProjectModuleRelPath(rootResolved, callerRelPath, specifier);
+      if (!resolvedRel) {
+        throw new Error(`Sandbox: cannot find local module "${specifier}" from "${callerRelPath}"`);
+      }
+      if (loadedModules.has(resolvedRel)) {
+        return loadedModules.get(resolvedRel)!.exports;
+      }
+
+      const depModule = { exports: {} as Record<string, unknown> };
+      loadedModules.set(resolvedRel, depModule);
+
+      let compiledCode = '';
+      if (resolvedRel === normalizedEntry) {
+        compiledCode = params.entryCompiledCode;
+      } else {
+        let cached = params.depCompileCache.get(resolvedRel);
+        if (!cached) {
+          const absDep = path.resolve(rootResolved, resolvedRel);
+          const rawDep = fs.readFileSync(absDep, 'utf8');
+          cached = compileToCjs(rawDep, resolvedRel);
+          params.depCompileCache.set(resolvedRel, cached);
+        }
+        if (!cached.ok) {
+          throw new Error(`Sandbox compile error in "${resolvedRel}": ${cached.error}`);
+        }
+        compiledCode = cached.code;
+      }
+
+      const childCtx = vm.createContext(
+        createSandboxContextEnvironment(depModule, makeRequireForFile(resolvedRel)),
+        { codeGeneration: { strings: false, wasm: false } }
+      );
+      vm.runInContext(compiledCode, childCtx, {
+        filename: resolvedRel,
+        timeout: SANDBOX_TIMEOUT_MS,
+      });
+      return depModule.exports;
+    };
+  };
+
+  const entryModule = { exports: {} as Record<string, unknown> };
+  loadedModules.set(normalizedEntry, entryModule);
+  const entryCtx = vm.createContext(
+    createSandboxContextEnvironment(entryModule, makeRequireForFile(normalizedEntry)),
+    { codeGeneration: { strings: false, wasm: false } }
+  );
+  vm.runInContext(params.entryCompiledCode, entryCtx, {
+    filename: normalizedEntry,
+    timeout: SANDBOX_TIMEOUT_MS,
   });
 
+  return { entryExports: entryModule.exports };
+}
+
+function runSingleCaseInSandbox(
+  compiledCode: string,
+  tc: BehaviouralTestCase,
+  options: {
+    filePath: string;
+    projectRoot?: string;
+    depCompileCache: Map<string, { ok: boolean; code: string; error?: string }>;
+  }
+): { passed: boolean; threw: boolean; elapsedMs: number; detail: string } {
   const start = performance.now();
   try {
-    vm.runInContext(compiledCode, context, { timeout: SANDBOX_TIMEOUT_MS });
-    const fn = moduleObj.exports[tc.exportName];
+    const { entryExports } = executeModuleGraphInSandbox({
+      entryFilePath: options.filePath,
+      entryCompiledCode: compiledCode,
+      projectRoot: options.projectRoot,
+      depCompileCache: options.depCompileCache,
+    });
+    const fn = entryExports[tc.exportName];
     if (typeof fn !== 'function') {
       return {
         passed: false,
@@ -144,6 +423,14 @@ function runSingleCaseInSandbox(
         detail: `Unexpected error: ${errMsg}`,
       };
     }
+    if (actual && typeof (actual as Promise<unknown>).then === 'function') {
+      return {
+        passed: false,
+        threw: true,
+        elapsedMs,
+        detail: `Async/Promise return values require synchronous pure test targets`,
+      };
+    }
     const matched = tc.expected === undefined ? true : deepEqual(actual, tc.expected);
     return {
       passed: matched,
@@ -168,8 +455,9 @@ export function evaluateBehaviouralBenchmark(input: {
   originalCode: string;
   proposedCode: string;
   testCases?: BehaviouralTestCase[];
+  projectRoot?: string;
 }): BehaviouralBenchmarkResult {
-  const { filePath, originalCode, proposedCode, testCases = [] } = input;
+  const { filePath, originalCode, proposedCode, testCases = [], projectRoot } = input;
   const checks: BehaviouralCheckOutcome[] = [];
 
   // 1. Structural invariant baseline vs candidate (always executed)
@@ -227,6 +515,7 @@ export function evaluateBehaviouralBenchmark(input: {
   // 2. Compile identical JS/TS modules and run identical test cases in isolated VM sandboxes
   const baseCompiled = compileToCjs(originalCode, filePath);
   const candCompiled = compileToCjs(proposedCode, filePath);
+  const depCompileCache = new Map<string, { ok: boolean; code: string; error?: string }>();
 
   const memBefore = process.memoryUsage().heapUsed;
   let basePassed = 0;
@@ -239,10 +528,18 @@ export function evaluateBehaviouralBenchmark(input: {
 
   for (const tc of testCases) {
     const bRes = baseCompiled.ok
-      ? runSingleCaseInSandbox(baseCompiled.code, tc)
+      ? runSingleCaseInSandbox(baseCompiled.code, tc, {
+          filePath,
+          projectRoot,
+          depCompileCache,
+        })
       : { passed: false, threw: true, elapsedMs: 0, detail: `Compile error: ${baseCompiled.error}` };
     const cRes = candCompiled.ok
-      ? runSingleCaseInSandbox(candCompiled.code, tc)
+      ? runSingleCaseInSandbox(candCompiled.code, tc, {
+          filePath,
+          projectRoot,
+          depCompileCache,
+        })
       : { passed: false, threw: true, elapsedMs: 0, detail: `Compile error: ${candCompiled.error}` };
 
     if (bRes.passed) basePassed += 1;

@@ -1,14 +1,39 @@
-/**
- * DALEK BRAIN — Local Code Analysis Engine
- *
- * Zero-network, zero-API code analysis. Runs entirely in-process.
- * Provides structural analysis, pattern detection, and improvement suggestions.
- * This is the final fallback when Gemini and SDK are both unavailable.
- */
+import ts from 'typescript';
+import { triageProposal } from './v1/mutation-guard';
+import { loadIntelligencePlaybook } from './v1/intelligence-store';
 
-// ─────────────────────────────────────────────
-// UTILITY: Extract code structure
-// ─────────────────────────────────────────────
+export interface AstFunctionMetric {
+  name: string;
+  kind: 'function' | 'arrow' | 'method' | 'accessor';
+  startLine: number;
+  endLine: number;
+  lineCount: number;
+  paramCount: number;
+  cyclomaticComplexity: number;
+  maxNestingDepth: number;
+  hasReturnType: boolean;
+  isAsync: boolean;
+  hasTryCatch: boolean;
+}
+
+export interface AstComplexityReport {
+  usedTypeScriptAst: boolean;
+  language: string;
+  lines: number;
+  moduleCyclomaticComplexity: number;
+  avgFunctionComplexity: number;
+  maxFunctionComplexity: number;
+  maxNestingDepth: number;
+  functionCount: number;
+  classCount: number;
+  importsCount: number;
+  exportsCount: number;
+  exportedSymbols: string[];
+  typeCoverageRatio: number;
+  normalizedComplexityScore: number; // 1-10 summary
+  hotspots: AstFunctionMetric[];
+  functionMetrics: AstFunctionMetric[];
+}
 
 interface CodeStructure {
   language: string;
@@ -23,6 +48,7 @@ interface CodeStructure {
   hasTests: boolean;
   longFunctions: string[];
   complexity: number; // 1-10
+  astReport: AstComplexityReport;
   issues: CodeIssue[];
 }
 
@@ -38,6 +64,7 @@ function detectLanguage(filePath: string, code: string): string {
   const ext = filePath.split('.').pop()?.toLowerCase() || '';
   const langMap: Record<string, string> = {
     ts: 'TypeScript', tsx: 'TypeScript React', js: 'JavaScript', jsx: 'JavaScript React',
+    mts: 'TypeScript', cts: 'TypeScript', mjs: 'JavaScript', cjs: 'JavaScript',
     py: 'Python', rb: 'Ruby', go: 'Go', rs: 'Rust', java: 'Java', cs: 'C#',
     cpp: 'C++', c: 'C', php: 'PHP', swift: 'Swift', kt: 'Kotlin',
   };
@@ -47,127 +74,491 @@ function detectLanguage(filePath: string, code: string): string {
   return 'Unknown';
 }
 
-function analyzeStructure(code: string, language: string): CodeStructure {
+function getScriptKindForPath(filePath: string): ts.ScriptKind {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  if (lower.endsWith('.jsx')) return ts.ScriptKind.JSX;
+  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
+function isJsTsSource(filePath: string, language: string): boolean {
+  if (language.includes('TypeScript') || language.includes('JavaScript')) return true;
+  return /\.(?:tsx?|jsx?|mts|cts|mjs|cjs)$/i.test(filePath);
+}
+
+function hasAsyncModifier(node: ts.Node): boolean {
+  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  return Boolean(modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
+}
+
+function hasExportModifier(node: ts.Node): boolean {
+  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  return Boolean(modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
+}
+
+function resolveFunctionName(node: ts.FunctionLikeDeclaration, sf: ts.SourceFile): string {
+  if (node.name && ts.isIdentifier(node.name)) return node.name.text;
+  if (ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) {
+    return node.name.getText(sf);
+  }
+  const parent = node.parent;
+  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
+    return parent.name.text;
+  }
+  if (ts.isPropertyAssignment(parent)) {
+    return parent.name.getText(sf).replace(/['"]/g, '');
+  }
+  if (ts.isBinaryExpression(parent) && parent.right === node) {
+    return parent.left.getText(sf).slice(0, 40);
+  }
+  const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  return `anonymous@L${line}`;
+}
+
+function isBranchOperator(kind: ts.SyntaxKind): boolean {
+  return (
+    kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+    kind === ts.SyntaxKind.BarBarToken ||
+    kind === ts.SyntaxKind.QuestionQuestionToken
+  );
+}
+
+function measureFunctionAstMetrics(
+  fnNode: ts.FunctionLikeDeclaration,
+  sf: ts.SourceFile
+): AstFunctionMetric {
+  const startLine = sf.getLineAndCharacterOfPosition(fnNode.getStart(sf)).line + 1;
+  const endLine = sf.getLineAndCharacterOfPosition(fnNode.getEnd()).line + 1;
+  const lineCount = Math.max(1, endLine - startLine + 1);
+  const kind: AstFunctionMetric['kind'] = ts.isArrowFunction(fnNode)
+    ? 'arrow'
+    : ts.isMethodDeclaration(fnNode)
+      ? 'method'
+      : ts.isGetAccessorDeclaration(fnNode) || ts.isSetAccessorDeclaration(fnNode)
+        ? 'accessor'
+        : 'function';
+
+  let cyclomaticComplexity = 1;
+  let maxNestingDepth = 0;
+  let hasTryCatch = false;
+
+  function walkBody(node: ts.Node, depth: number): void {
+    if (
+      node !== fnNode &&
+      (ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isGetAccessorDeclaration(node) ||
+        ts.isSetAccessorDeclaration(node))
+    ) {
+      return;
+    }
+
+    if (ts.isIfStatement(node)) {
+      cyclomaticComplexity += 1;
+      const nextDepth = depth + 1;
+      if (nextDepth > maxNestingDepth) maxNestingDepth = nextDepth;
+      walkBody(node.expression, depth);
+      walkBody(node.thenStatement, nextDepth);
+      if (node.elseStatement) {
+        if (ts.isIfStatement(node.elseStatement)) {
+          walkBody(node.elseStatement, depth);
+        } else {
+          walkBody(node.elseStatement, nextDepth);
+        }
+      }
+      return;
+    }
+
+    let nextDepth = depth;
+    if (
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node)
+    ) {
+      cyclomaticComplexity += 1;
+      nextDepth = depth + 1;
+    } else if (ts.isSwitchStatement(node)) {
+      nextDepth = depth + 1;
+    } else if (ts.isTryStatement(node)) {
+      hasTryCatch = true;
+      nextDepth = depth + 1;
+    } else if (ts.isCaseClause(node) || ts.isCatchClause(node) || ts.isConditionalExpression(node)) {
+      cyclomaticComplexity += 1;
+    } else if (ts.isBinaryExpression(node) && isBranchOperator(node.operatorToken.kind)) {
+      cyclomaticComplexity += 1;
+    }
+
+    if (nextDepth > maxNestingDepth) maxNestingDepth = nextDepth;
+    ts.forEachChild(node, (child) => walkBody(child, nextDepth));
+  }
+
+  if (fnNode.body) {
+    walkBody(fnNode.body, 0);
+  }
+
+  return {
+    name: resolveFunctionName(fnNode, sf),
+    kind,
+    startLine,
+    endLine,
+    lineCount,
+    paramCount: fnNode.parameters.length,
+    cyclomaticComplexity,
+    maxNestingDepth,
+    hasReturnType: Boolean(fnNode.type),
+    isAsync: hasAsyncModifier(fnNode),
+    hasTryCatch,
+  };
+}
+
+/**
+ * Extracts concise one-line exported TypeScript contract signatures for cross-file context.
+ */
+export function extractTsExportedSignatures(
+  filePath: string,
+  code: string,
+  maxItems = 8
+): string[] {
+  if (!isJsTsSource(filePath, detectLanguage(filePath, code))) return [];
+  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, getScriptKindForPath(filePath));
+  const out: string[] = [];
+
+  for (const stmt of sf.statements) {
+    if (out.length >= maxItems) break;
+    if (!hasExportModifier(stmt) && !ts.isExportDeclaration(stmt)) continue;
+
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      const params = stmt.parameters.map((p) => p.getText(sf).replace(/\s+/g, ' ')).join(', ');
+      const ret = stmt.type ? `: ${stmt.type.getText(sf).replace(/\s+/g, ' ')}` : '';
+      const asyncPrefix = hasAsyncModifier(stmt) ? 'async ' : '';
+      out.push(`${asyncPrefix}function ${stmt.name.text}(${params})${ret}`.slice(0, 140));
+    } else if (ts.isInterfaceDeclaration(stmt)) {
+      const members = stmt.members
+        .slice(0, 5)
+        .map((m) => m.name?.getText(sf) || '')
+        .filter(Boolean)
+        .join(', ');
+      out.push(`interface ${stmt.name.text} { ${members}${stmt.members.length > 5 ? ', ...' : ''} }`.slice(0, 140));
+    } else if (ts.isTypeAliasDeclaration(stmt)) {
+      const rhs = stmt.type.getText(sf).replace(/\s+/g, ' ').slice(0, 80);
+      out.push(`type ${stmt.name.text} = ${rhs}`.slice(0, 140));
+    } else if (ts.isEnumDeclaration(stmt)) {
+      const members = stmt.members.slice(0, 5).map((m) => m.name.getText(sf)).join(', ');
+      out.push(`enum ${stmt.name.text} { ${members} }`.slice(0, 140));
+    } else if (ts.isClassDeclaration(stmt) && stmt.name) {
+      out.push(`class ${stmt.name.text}`.slice(0, 140));
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (out.length >= maxItems) break;
+        const name = decl.name.getText(sf);
+        const typeText = decl.type ? `: ${decl.type.getText(sf).replace(/\s+/g, ' ')}` : '';
+        out.push(`const ${name}${typeText}`.slice(0, 140));
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Performs compiler-backed TypeScript/JavaScript AST complexity analysis (with structural fallback for other languages).
+ */
+export function analyzeAstComplexity(filePath: string, code: string): AstComplexityReport {
+  const language = detectLanguage(filePath, code);
+  const lines = code.split('\n').length;
+
+  if (!isJsTsSource(filePath, language)) {
+    const defMatches = Array.from(code.matchAll(/^\s*def\s+(\w+)\s*\(([^)]*)\)/gm));
+    const branchMatches = code.match(/\b(?:if|elif|for|while|except|and|or)\b|\?/g) || [];
+    const fnMetrics: AstFunctionMetric[] = defMatches.map((m) => ({
+      name: m[1],
+      kind: 'function',
+      startLine: 1,
+      endLine: 1,
+      lineCount: Math.max(1, Math.floor(lines / Math.max(1, defMatches.length))),
+      paramCount: m[2].trim() ? m[2].split(',').length : 0,
+      cyclomaticComplexity: Math.max(1, Math.round((branchMatches.length + 1) / Math.max(1, defMatches.length))),
+      maxNestingDepth: 1,
+      hasReturnType: false,
+      isAsync: false,
+      hasTryCatch: code.includes('try:') || code.includes('except'),
+    }));
+    const moduleCc = Math.max(1, branchMatches.length + 1);
+    const normalized = Math.min(10, Math.max(1, Math.round(1 + moduleCc * 0.14 + lines / 180)));
+    return {
+      usedTypeScriptAst: false,
+      language,
+      lines,
+      moduleCyclomaticComplexity: moduleCc,
+      avgFunctionComplexity: fnMetrics.length > 0 ? Number((moduleCc / fnMetrics.length).toFixed(2)) : 1,
+      maxFunctionComplexity: fnMetrics.reduce((mx, f) => Math.max(mx, f.cyclomaticComplexity), 1),
+      maxNestingDepth: 1,
+      functionCount: fnMetrics.length,
+      classCount: (code.match(/^\s*class\s+\w+/gm) || []).length,
+      importsCount: (code.match(/^\s*(?:import|from)\s+/gm) || []).length,
+      exportsCount: fnMetrics.length,
+      exportedSymbols: fnMetrics.map((f) => f.name),
+      typeCoverageRatio: 0,
+      normalizedComplexityScore: normalized,
+      hotspots: [...fnMetrics].sort((a, b) => b.cyclomaticComplexity - a.cyclomaticComplexity).slice(0, 5),
+      functionMetrics: fnMetrics,
+    };
+  }
+
+  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, getScriptKindForPath(filePath));
+  const functionMetrics: AstFunctionMetric[] = [];
+  const exportedSet = new Set<string>();
+  let classCount = 0;
+  let importsCount = 0;
+  let topLevelBranches = 0;
+  let topLevelNesting = 0;
+  let typedSlots = 0;
+  let totalTypeSlots = 0;
+
+  function visitTop(node: ts.Node, depth: number): void {
+    if (ts.isImportDeclaration(node) || (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require')) {
+      importsCount += 1;
+    }
+
+    if (ts.isClassDeclaration(node)) {
+      classCount += 1;
+      if (hasExportModifier(node) && node.name) exportedSet.add(node.name.text);
+    }
+
+    if (hasExportModifier(node)) {
+      if (ts.isFunctionDeclaration(node) && node.name) exportedSet.add(node.name.text);
+      else if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node)) {
+        exportedSet.add(node.name.text);
+      } else if (ts.isVariableStatement(node)) {
+        for (const decl of node.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) exportedSet.add(decl.name.text);
+        }
+      }
+    } else if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause)) {
+      for (const spec of node.exportClause.elements) {
+        exportedSet.add(spec.name.text);
+      }
+    } else if (ts.isExportAssignment(node)) {
+      exportedSet.add('default');
+    }
+
+    if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isArrowFunction(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
+    ) {
+      const metric = measureFunctionAstMetrics(node, sf);
+      functionMetrics.push(metric);
+      totalTypeSlots += 1 + node.parameters.length;
+      if (metric.hasReturnType) typedSlots += 1;
+      for (const p of node.parameters) {
+        if (p.type) typedSlots += 1;
+      }
+      // Continue descending to still discover inner nested callbacks/functions
+      ts.forEachChild(node, (child) => visitTop(child, 0));
+      return;
+    }
+
+    let nextDepth = depth;
+    if (
+      ts.isIfStatement(node) ||
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node)
+    ) {
+      topLevelBranches += 1;
+      nextDepth = depth + 1;
+    } else if (ts.isCaseClause(node) || ts.isCatchClause(node) || ts.isConditionalExpression(node)) {
+      topLevelBranches += 1;
+    } else if (ts.isBinaryExpression(node) && isBranchOperator(node.operatorToken.kind)) {
+      topLevelBranches += 1;
+    }
+    if (nextDepth > topLevelNesting) topLevelNesting = nextDepth;
+
+    ts.forEachChild(node, (child) => visitTop(child, nextDepth));
+  }
+
+  ts.forEachChild(sf, (child) => visitTop(child, 0));
+
+  const fnExcessBranches = functionMetrics.reduce(
+    (sum, m) => sum + Math.max(0, m.cyclomaticComplexity - 1),
+    0
+  );
+  const moduleCyclomaticComplexity = 1 + fnExcessBranches + topLevelBranches;
+  const maxFunctionComplexity = functionMetrics.reduce(
+    (mx, m) => Math.max(mx, m.cyclomaticComplexity),
+    1
+  );
+  const totalFnComplexity = functionMetrics.reduce((sum, m) => sum + m.cyclomaticComplexity, 0);
+  const avgFunctionComplexity =
+    functionMetrics.length > 0 ? Number((totalFnComplexity / functionMetrics.length).toFixed(2)) : 1;
+  const maxNestingDepth = functionMetrics.reduce(
+    (mx, m) => Math.max(mx, m.maxNestingDepth),
+    topLevelNesting
+  );
+  const typeCoverageRatio =
+    totalTypeSlots > 0 ? Number((typedSlots / totalTypeSlots).toFixed(2)) : 1;
+
+  const normalizedComplexityScore = Math.min(
+    10,
+    Math.max(
+      1,
+      Math.round(
+        1 +
+          moduleCyclomaticComplexity * 0.14 +
+          maxNestingDepth * 0.7 +
+          Math.min(2, lines / 250) +
+          (importsCount > 12 ? 0.8 : 0)
+      )
+    )
+  );
+
+  const hotspots = [...functionMetrics]
+    .sort((a, b) => b.cyclomaticComplexity - a.cyclomaticComplexity || b.maxNestingDepth - a.maxNestingDepth)
+    .slice(0, 5);
+
+  return {
+    usedTypeScriptAst: true,
+    language,
+    lines,
+    moduleCyclomaticComplexity,
+    avgFunctionComplexity,
+    maxFunctionComplexity,
+    maxNestingDepth,
+    functionCount: functionMetrics.length,
+    classCount,
+    importsCount,
+    exportsCount: exportedSet.size,
+    exportedSymbols: [...exportedSet],
+    typeCoverageRatio,
+    normalizedComplexityScore,
+    hotspots,
+    functionMetrics,
+  };
+}
+
+function analyzeStructure(code: string, language: string, filePath = 'unknown'): CodeStructure {
   const lines = code.split('\n');
+  const astReport = analyzeAstComplexity(filePath, code);
   const issues: CodeIssue[] = [];
-  const functions: string[] = [];
+  const functions = astReport.usedTypeScriptAst
+    ? astReport.functionMetrics.map((f) => f.name)
+    : [];
   const classes: string[] = [];
   const imports: string[] = [];
-  const exports: string[] = [];
-  const longFunctions: string[] = [];
+  const exports: string[] = astReport.exportedSymbols;
+  const longFunctions: string[] = astReport.functionMetrics
+    .filter((f) => f.lineCount > 50)
+    .map((f) => f.name);
   let comments = 0;
-  let hasTypes = false;
-  let hasErrorHandling = false;
-  let hasTests = false;
 
-  // Count comments
   for (const line of lines) {
     const trimmed = line.trim();
-    if (trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*') ||
-        trimmed.startsWith('*')) {
+    if (
+      trimmed.startsWith('//') ||
+      trimmed.startsWith('#') ||
+      trimmed.startsWith('/*') ||
+      trimmed.startsWith('*')
+    ) {
       comments++;
     }
   }
 
-  // Detect structure patterns based on language
   const isTS = language.includes('TypeScript');
   const isJS = language.includes('JavaScript');
   const isPython = language === 'Python';
 
-  // Functions
-  const funcPatterns = [
-    /(?:export\s+)?(?:async\s+)?function\s+(\w+)/g,
-    /(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(.*?\)\s*=>/g,
-    /(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?function/g,
-  ];
-  if (isPython) {
-    funcPatterns.length = 0;
-    funcPatterns.push(/def\s+(\w+)\s*\(/g);
-  }
-
-  for (const pat of funcPatterns) {
-    let match;
-    while ((match = pat.exec(code)) !== null) {
-      functions.push(match[1]);
+  if (!astReport.usedTypeScriptAst) {
+    const funcPatterns = isPython
+      ? [/def\s+(\w+)\s*\(/g]
+      : [
+          /(?:export\s+)?(?:async\s+)?function\s+(\w+)/g,
+          /(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(.*?\)\s*=>/g,
+          /(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?function/g,
+        ];
+    for (const pat of funcPatterns) {
+      let match;
+      while ((match = pat.exec(code)) !== null) {
+        functions.push(match[1]);
+      }
     }
   }
 
-  // Classes
   const classPat = isPython ? /class\s+(\w+)/g : /(?:export\s+)?(?:abstract\s+)?class\s+(\w+)/g;
   let match;
   while ((match = classPat.exec(code)) !== null) {
     classes.push(match[1]);
   }
 
-  // Imports
-  const importLines = code.split('\n').filter(l =>
-    l.trim().startsWith('import ') || l.trim().startsWith('from ') ||
-    l.trim().startsWith('require(')
+  const importLines = lines.filter(
+    (l) => l.trim().startsWith('import ') || l.trim().startsWith('from ') || l.trim().startsWith('require(')
   );
-  imports.push(...importLines.map(l => l.trim().slice(0, 80)));
+  imports.push(...importLines.map((l) => l.trim().slice(0, 80)));
 
-  // Exports
-  const exportLines = code.split('\n').filter(l =>
-    l.trim().startsWith('export ') || l.trim().startsWith('module.exports')
-  );
-  exports.push(...exportLines.map(l => l.trim().slice(0, 80)));
+  const hasTypes = isTS
+    ? astReport.typeCoverageRatio > 0.25 || code.includes('interface ') || code.includes('type ')
+    : false;
 
-  // Type detection
-  hasTypes = isTS ? (/:.*[A-Z]\w*/.test(code) || code.includes('interface ') || code.includes('type ')) : false;
+  const hasErrorHandling =
+    astReport.functionMetrics.some((f) => f.hasTryCatch) ||
+    code.includes('try') ||
+    code.includes('catch') ||
+    code.includes('.catch(') ||
+    code.includes('except ') ||
+    code.includes('Result<');
 
-  // Error handling
-  hasErrorHandling = code.includes('try') || code.includes('catch') ||
-    code.includes('.catch(') || code.includes('except ') ||
-    code.includes('Result<') || code.includes('error');
+  const hasTests =
+    code.includes('.test(') ||
+    code.includes('.it(') ||
+    code.includes('describe(') ||
+    code.includes('test(') ||
+    code.includes('def test_');
 
-  // Test detection
-  hasTests = code.includes('.test(') || code.includes('.it(') ||
-    code.includes('describe(') || code.includes('test(') ||
-    code.includes('def test_') || code.includes('@test');
-
-  // Long functions (>50 lines between opening brace/def and closing brace)
-  for (const funcName of functions) {
-    const escapedName = funcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const funcRegex = new RegExp(
-      `(?:function\\s+${escapedName}|${escapedName}\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)\\s*=>|function)|def\\s+${escapedName}\\s*\\()`,
-    );
-    const funcStart = funcRegex.exec(code);
-    if (funcStart) {
-      const afterFunc = code.slice(funcStart.index);
-      let depth = 0;
-      let started = false;
-      let funcEnd = -1;
-      let lineCount = 0;
-      for (let i = 0; i < afterFunc.length; i++) {
-        if (afterFunc[i] === '{') {
-          depth++;
-          started = true;
-        }
-        if (afterFunc[i] === '}' && started) {
-          depth--;
-          if (depth <= 0) { funcEnd = i; break; }
-        }
-        if (afterFunc[i] === '\n') lineCount++;
-        // Approximation: check if we passed 50 logical lines, stopping iteration early if done
-        if (lineCount > 50 && funcEnd === -1) {
-          longFunctions.push(funcName);
-          break;
-        }
-      }
+  // AST complexity hotspot diagnostics
+  for (const fn of astReport.hotspots) {
+    if (fn.cyclomaticComplexity >= 12) {
+      issues.push({
+        type: 'cyclomatic-complexity',
+        severity: fn.cyclomaticComplexity >= 20 ? 'high' : 'medium',
+        line: fn.startLine,
+        message: `Function "${fn.name}" (L${fn.startLine}) has cyclomatic complexity ${fn.cyclomaticComplexity}`,
+        suggestion: `Decompose "${fn.name}" into smaller single-purpose pure helpers or early returns.`,
+      });
+    }
+    if (fn.maxNestingDepth >= 4) {
+      issues.push({
+        type: 'deep-nesting',
+        severity: 'medium',
+        line: fn.startLine,
+        message: `Function "${fn.name}" reaches nesting depth ${fn.maxNestingDepth}`,
+        suggestion: `Flatten control flow in "${fn.name}" with guard clauses.`,
+      });
     }
   }
 
-  // Complexity estimation (Scale 1-10 based on structural metrics)
-  const sizeFactor = code.length > 5000 ? 3 : code.length > 2000 ? 2 : 1;
-  const computedComplexity = Math.min(10, Math.max(1, Math.floor(
-    (functions.length * 0.5) +
-    (classes.length * 1) +
-    (longFunctions.length * 2) +
-    sizeFactor +
-    (imports.length > 10 ? 1 : 0)
-  )));
+  for (const fn of astReport.functionMetrics) {
+    if (fn.isAsync && !fn.hasTryCatch && fn.cyclomaticComplexity >= 4) {
+      issues.push({
+        type: 'async-error-boundary',
+        severity: 'medium',
+        line: fn.startLine,
+        message: `Async unit "${fn.name}" (L${fn.startLine}) has ${fn.cyclomaticComplexity} branches without local try/catch`,
+        suggestion: `Ensure "${fn.name}" propagates typed failures or uses an explicit try/catch boundary.`,
+      });
+      break;
+    }
+  }
 
-  // Generate issues
   if (!hasErrorHandling && (functions.length > 0 || code.length > 200)) {
     issues.push({
       type: 'error-handling',
@@ -177,7 +568,14 @@ function analyzeStructure(code: string, language: string): CodeStructure {
     });
   }
 
-  if (!hasTypes && (isTS || isJS) && code.length > 500) {
+  if (isTS && astReport.usedTypeScriptAst && astReport.functionCount > 0 && astReport.typeCoverageRatio < 0.5) {
+    issues.push({
+      type: 'type-safety',
+      severity: 'low',
+      message: `Explicit TypeScript signature type coverage is ${Math.round(astReport.typeCoverageRatio * 100)}%`,
+      suggestion: 'Add explicit parameter and return types on exported/public functions.',
+    });
+  } else if (!hasTypes && (isTS || isJS) && code.length > 500) {
     issues.push({
       type: 'type-safety',
       severity: 'low',
@@ -190,7 +588,7 @@ function analyzeStructure(code: string, language: string): CodeStructure {
     issues.push({
       type: 'complexity',
       severity: 'medium',
-      message: `Function "${func}" may exceed 50 lines`,
+      message: `Function "${func}" exceeds 50 lines`,
       suggestion: `Break "${func}" into smaller, focused helper functions.`,
     });
   }
@@ -259,26 +657,54 @@ function analyzeStructure(code: string, language: string): CodeStructure {
   }
 
   return {
-    language, lines: lines.length, functions, classes, imports, exports,
-    comments, hasTypes, hasErrorHandling, hasTests, longFunctions, complexity: computedComplexity, issues,
+    language,
+    lines: lines.length,
+    functions,
+    classes,
+    imports,
+    exports,
+    comments,
+    hasTypes,
+    hasErrorHandling,
+    hasTests,
+    longFunctions,
+    complexity: astReport.normalizedComplexityScore,
+    astReport,
+    issues,
   };
 }
 
-// ─────────────────────────────────────────�����───
+// ─────────────────────────────────────────────
 // IMPROVEMENT GENERATION
 // ─────────────────────────────────────────────
 
 function generateImprovements(structure: CodeStructure, code: string): string {
   const improvements: string[] = [];
 
+  for (const fn of structure.astReport.hotspots) {
+    if (fn.cyclomaticComplexity >= 12) {
+      improvements.push(
+        `Decompose "${fn.name}" (cyclomatic complexity ${fn.cyclomaticComplexity}, depth ${fn.maxNestingDepth}) into cohesive sub-functions`
+      );
+    }
+  }
+  if (structure.astReport.maxNestingDepth >= 4) {
+    improvements.push(`Reduce nesting depth (${structure.astReport.maxNestingDepth}) using early guard returns`);
+  }
   if (!structure.hasErrorHandling && structure.functions.length > 0) {
     improvements.push('Add try/catch error handling to function bodies');
   }
-  if (!structure.hasTypes && structure.language.includes('TypeScript')) {
-    improvements.push('Add TypeScript interfaces and type annotations');
+  if (
+    structure.language.includes('TypeScript') &&
+    structure.astReport.functionCount > 0 &&
+    structure.astReport.typeCoverageRatio < 0.7
+  ) {
+    improvements.push('Increase explicit TypeScript parameter and return type annotations');
   }
   for (const func of structure.longFunctions) {
-    improvements.push(`Refactor "${func}" into smaller focused functions`);
+    if (!improvements.some((i) => i.includes(`"${func}"`))) {
+      improvements.push(`Refactor "${func}" into smaller focused functions`);
+    }
   }
   if (structure.comments < structure.lines * 0.03 && structure.lines > 20) {
     improvements.push('Add documentation comments to key functions');
@@ -306,6 +732,8 @@ function generateImprovements(structure: CodeStructure, code: string): string {
 function calculateRiskScore(structure: CodeStructure): number {
   let risk = 2; // baseline
   if (structure.longFunctions.length > 0) risk += 1;
+  if (structure.astReport.maxFunctionComplexity >= 12) risk += 1;
+  if (structure.astReport.maxNestingDepth >= 4) risk += 1;
   if (!structure.hasErrorHandling && structure.functions.length > 2) risk += 1;
   if (structure.lines > 300) risk += 1;
   if (structure.imports.length > 15) risk += 1;
@@ -317,20 +745,12 @@ function findAffectedFiles(filePath: string, structure: CodeStructure): string[]
   const affected: string[] = [];
   const ext = filePath.split('.').pop() || '';
   if (ext === 'ts' || ext === 'tsx') {
-    // Check if file exports things other files might use
     if (structure.exports.length > 0) {
       affected.push('(files importing this module)');
     }
   }
   return affected;
 }
-
-// ─────────────────────────────────────────────
-// PUBLIC API — called by llm-provider.ts
-// ─────────────────────────────────────────────
-
-import { triageProposal } from './v1/mutation-guard';
-import { loadIntelligencePlaybook } from './v1/intelligence-store';
 
 function buildSafeCodeUpgrade(
   filePath: string,
@@ -525,7 +945,7 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
   }
 
   const filePath = pathMatch ? pathMatch[1].trim() : 'unknown';
-  const structure = analyzeStructure(code, detectLanguage(filePath, code));
+  const structure = analyzeStructure(code, detectLanguage(filePath, code), filePath);
   const improvements = generateImprovements(structure, code);
   const riskScore = calculateRiskScore(structure);
   const affectedFiles = findAffectedFiles(filePath, structure);
@@ -557,13 +977,22 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
     .filter((e) => e.filePath === filePath)
     .slice(0, 2);
 
+  const astHotspotLine =
+    structure.astReport.hotspots.length > 0
+      ? `AST Hotspots: ${structure.astReport.hotspots
+          .slice(0, 3)
+          .map((h) => `${h.name}(CC=${h.cyclomaticComplexity}, depth=${h.maxNestingDepth}, L${h.startLine})`)
+          .join(', ')}`
+      : null;
+
   const analysis = [
     `Language: ${structure.language}`,
     `Lines: ${structure.lines}`,
     `Functions: ${structure.functions.length}`,
     `Classes: ${structure.classes.length}`,
     `Imports: ${structure.imports.length}`,
-    `Complexity: ${structure.complexity}/10`,
+    `Complexity: ${structure.complexity}/10 (AST CC=${structure.astReport.moduleCyclomaticComplexity}, maxFnCC=${structure.astReport.maxFunctionComplexity}, maxDepth=${structure.astReport.maxNestingDepth}, typeCov=${Math.round(structure.astReport.typeCoverageRatio * 100)}%)`,
+    ...(astHotspotLine ? [astHotspotLine] : []),
     `Brain Intelligence: Gen ${playbook.generation} (${playbook.compoundingIndex}x, ${playbook.distilledRules.length} rules)`,
     '',
     structure.issues.length > 0
@@ -578,12 +1007,22 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
     ...improvements.split('\n').map(i => `  - ${i}`),
   ].join('\n');
 
+  const astComplexitySummary = {
+    usedTypeScriptAst: structure.astReport.usedTypeScriptAst,
+    moduleCyclomaticComplexity: structure.astReport.moduleCyclomaticComplexity,
+    maxFunctionComplexity: structure.astReport.maxFunctionComplexity,
+    maxNestingDepth: structure.astReport.maxNestingDepth,
+    typeCoverageRatio: structure.astReport.typeCoverageRatio,
+    hotspots: structure.astReport.hotspots.slice(0, 5),
+  };
+
   if (isSurgicalPatch) {
     return JSON.stringify({
       analysis,
       patches,
       riskScore,
       affectedFiles,
+      astComplexity: astComplexitySummary,
     });
   }
 
@@ -592,6 +1031,7 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
     proposedCode,
     riskScore,
     affectedFiles,
+    astComplexity: astComplexitySummary,
   });
 }
 

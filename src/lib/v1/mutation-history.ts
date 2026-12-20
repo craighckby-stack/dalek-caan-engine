@@ -7,6 +7,8 @@
 
 import fs from 'fs';
 import path from 'path';
+import ts from 'typescript';
+import { analyzeAstComplexity, extractTsExportedSignatures, type AstComplexityReport } from '../dalek-brain';
 import type {
   DgmEvaluationReport,
   DgmLineageNode,
@@ -565,51 +567,300 @@ function normalizeTargetSpecifier(relPath: string): { aliasPath: string; stemNoE
   return { aliasPath, stemNoExt: clean.split('/').pop() || clean };
 }
 
-export function buildLocalDependencyContext(projectRoot: string, targetFile: string): string {
-  const allSrc = collectSrcFiles(projectRoot);
-  if (allSrc.length === 0) return '';
+function resolveLocalModulePath(
+  fromRelFile: string,
+  specifier: string,
+  knownSrcSet: Set<string>
+): string | null {
+  let candidateBase: string | null = null;
+  if (specifier.startsWith('@/')) {
+    candidateBase = `src/${specifier.slice(2)}`;
+  } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    const fromDir = path.posix.dirname(fromRelFile.replace(/\\/g, '/'));
+    candidateBase = path.posix.normalize(path.posix.join(fromDir, specifier));
+  }
+  if (!candidateBase) return null;
 
-  const normalizedTarget = targetFile.replace(/\\/g, '/');
-  const { aliasPath, stemNoExt } = normalizeTargetSpecifier(normalizedTarget);
+  const cleanBase = candidateBase.replace(/\/+$/, '');
+  const candidates = [
+    cleanBase,
+    `${cleanBase}.ts`,
+    `${cleanBase}.tsx`,
+    `${cleanBase}.js`,
+    `${cleanBase}.jsx`,
+    `${cleanBase}/index.ts`,
+    `${cleanBase}/index.tsx`,
+  ];
+  for (const c of candidates) {
+    if (knownSrcSet.has(c)) return c;
+  }
+  return null;
+}
+
+interface ParsedImportInfo {
+  specifier: string;
+  bindings: string[];
+  isTypeOnly: boolean;
+}
+
+function extractLocalImportSpecifiers(filePath: string, code: string): ParsedImportInfo[] {
+  const kind = filePath.endsWith('.tsx')
+    ? ts.ScriptKind.TSX
+    : filePath.endsWith('.jsx')
+      ? ts.ScriptKind.JSX
+      : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, false, kind);
+  const imports: ParsedImportInfo[] = [];
+
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const specifier = stmt.moduleSpecifier.text;
+      const bindings: string[] = [];
+      const clause = stmt.importClause;
+      const isTypeOnly = Boolean(clause?.isTypeOnly);
+      if (clause?.name) bindings.push(clause.name.text);
+      if (clause?.namedBindings) {
+        if (ts.isNamespaceImport(clause.namedBindings)) {
+          bindings.push(`* as ${clause.namedBindings.name.text}`);
+        } else if (ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            bindings.push(el.name.text);
+          }
+        }
+      }
+      imports.push({ specifier, bindings, isTypeOnly });
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      imports.push({
+        specifier: stmt.moduleSpecifier.text,
+        bindings: ['re-export'],
+        isTypeOnly: Boolean(stmt.isTypeOnly),
+      });
+    }
+  }
+  return imports;
+}
+
+export interface UpstreamDependencyContract {
+  filePath: string;
+  specifier: string;
+  bindings: string[];
+  exportedSignatures: string[];
+}
+
+export interface ArchitecturalImpactSummary {
+  targetFile: string;
+  fanIn: number;
+  fanOut: number;
+  directCallers: string[];
+  transitiveCallers: string[];
+  upstreamDependencies: UpstreamDependencyContract[];
+  astComplexity: AstComplexityReport | null;
+}
+
+/**
+ * Builds cross-file caller/callee topology, upstream exported contracts, 2-hop dependents,
+ * and TypeScript AST complexity metrics for a repository module.
+ */
+export function summarizeArchitecturalImpact(
+  projectRoot: string,
+  targetFile: string
+): ArchitecturalImpactSummary {
+  const normalizedTarget = targetFile.replace(/\\/g, '/').replace(/^\.\//, '');
+  const allSrc = collectSrcFiles(projectRoot);
+  const srcSet = new Set(allSrc);
   const absTarget = path.join(projectRoot, normalizedTarget);
 
-  let outgoingImports: string[] = [];
-  if (fs.existsSync(absTarget)) {
-    const code = fs.readFileSync(absTarget, 'utf8');
-    const re = /^\s*import\s+.+?from\s+['"]([^'"]+)['"]/gm;
-    const found = new Set<string>();
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(code)) !== null) {
-      if (m[1]) found.add(m[1]);
+  if (allSrc.length === 0) {
+    let targetAst: AstComplexityReport | null = null;
+    if (fs.existsSync(absTarget)) {
+      try {
+        targetAst = analyzeAstComplexity(normalizedTarget, fs.readFileSync(absTarget, 'utf8'));
+      } catch {
+        targetAst = null;
+      }
     }
-    outgoingImports = [...found].slice(0, 12);
+    return {
+      targetFile: normalizedTarget,
+      fanIn: 0,
+      fanOut: 0,
+      directCallers: [],
+      transitiveCallers: [],
+      upstreamDependencies: [],
+      astComplexity: targetAst,
+    };
   }
 
-  const callers: string[] = [];
+  const fileCache = new Map<string, string>();
+  const outgoingMap = new Map<string, ParsedImportInfo[]>();
+  const reverseCallers = new Map<string, Set<string>>();
+
   for (const rel of allSrc) {
-    if (rel === normalizedTarget) continue;
+    reverseCallers.set(rel, new Set());
+  }
+
+  for (const rel of allSrc) {
     try {
       const content = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
-      if (
-        content.includes(`'${aliasPath}'`) ||
-        content.includes(`"${aliasPath}"`) ||
-        content.includes(`/${stemNoExt}'`) ||
-        content.includes(`/${stemNoExt}"`)
-      ) {
-        callers.push(rel);
+      fileCache.set(rel, content);
+      const parsed = extractLocalImportSpecifiers(rel, content);
+      outgoingMap.set(rel, parsed);
+      for (const imp of parsed) {
+        const resolved = resolveLocalModulePath(rel, imp.specifier, srcSet);
+        if (resolved && resolved !== rel) {
+          reverseCallers.get(resolved)?.add(rel);
+        }
       }
     } catch {
       // Ignore unreadable file
     }
-    if (callers.length >= 12) break;
   }
 
+  // Also ensure targetFile outside collected list is read if present
+  if (!fileCache.has(normalizedTarget) && fs.existsSync(absTarget)) {
+    try {
+      const content = fs.readFileSync(absTarget, 'utf8');
+      fileCache.set(normalizedTarget, content);
+      outgoingMap.set(normalizedTarget, extractLocalImportSpecifiers(normalizedTarget, content));
+    } catch {
+      // Ignore unreadable target
+    }
+  }
+
+  const { aliasPath, stemNoExt } = normalizeTargetSpecifier(normalizedTarget);
+  const directCallerSet = new Set<string>(reverseCallers.get(normalizedTarget) || []);
+  for (const rel of allSrc) {
+    if (rel === normalizedTarget || directCallerSet.has(rel)) continue;
+    const content = fileCache.get(rel);
+    if (!content) continue;
+    if (
+      content.includes(`'${aliasPath}'`) ||
+      content.includes(`"${aliasPath}"`) ||
+      content.includes(`/${stemNoExt}'`) ||
+      content.includes(`/${stemNoExt}"`)
+    ) {
+      directCallerSet.add(rel);
+    }
+  }
+
+  const directCallers = [...directCallerSet].sort();
+  const transitiveSet = new Set<string>();
+  for (const caller of directCallers) {
+    const hop2 = reverseCallers.get(caller);
+    if (!hop2) continue;
+    for (const c2 of hop2) {
+      if (c2 !== normalizedTarget && !directCallerSet.has(c2)) {
+        transitiveSet.add(c2);
+      }
+    }
+  }
+  const transitiveCallers = [...transitiveSet].sort();
+
+  const targetImports = outgoingMap.get(normalizedTarget) || [];
+  const upstreamDependencies: UpstreamDependencyContract[] = [];
+  const seenUp = new Set<string>();
+  for (const imp of targetImports) {
+    const resolved = resolveLocalModulePath(normalizedTarget, imp.specifier, srcSet);
+    if (!resolved || seenUp.has(resolved)) continue;
+    seenUp.add(resolved);
+    const upContent = fileCache.get(resolved) || '';
+    const exportedSignatures = upContent
+      ? extractTsExportedSignatures(resolved, upContent, 5)
+      : [];
+    upstreamDependencies.push({
+      filePath: resolved,
+      specifier: imp.specifier,
+      bindings: imp.bindings.slice(0, 6),
+      exportedSignatures,
+    });
+  }
+
+  const targetContent = fileCache.get(normalizedTarget);
+  const astComplexity = targetContent ? analyzeAstComplexity(normalizedTarget, targetContent) : null;
+
+  return {
+    targetFile: normalizedTarget,
+    fanIn: directCallers.length,
+    fanOut: targetImports.length,
+    directCallers,
+    transitiveCallers,
+    upstreamDependencies,
+    astComplexity,
+  };
+}
+
+export function buildLocalDependencyContext(projectRoot: string, targetFile: string): string {
+  const normalizedTarget = targetFile.replace(/\\/g, '/').replace(/^\.\//, '');
+  const absTarget = path.join(projectRoot, normalizedTarget);
+
+  let outgoingImports: string[] = [];
+  if (fs.existsSync(absTarget)) {
+    try {
+      const code = fs.readFileSync(absTarget, 'utf8');
+      const parsed = extractLocalImportSpecifiers(normalizedTarget, code);
+      outgoingImports = [...new Set(parsed.map((p) => p.specifier))].slice(0, 12);
+    } catch {
+      outgoingImports = [];
+    }
+  }
+
+  const arch = summarizeArchitecturalImpact(projectRoot, normalizedTarget);
   const parts: string[] = [];
+
   if (outgoingImports.length > 0) {
     parts.push(`IMPORTS USED BY ${normalizedTarget}: ${outgoingImports.join(', ')}`);
   }
-  if (callers.length > 0) {
-    parts.push(`DOWNSTREAM CALLERS IMPORTING THIS MODULE (DO NOT BREAK THEIR CONTRACTS): ${callers.join(', ')}`);
+
+  if (arch.upstreamDependencies.length > 0) {
+    const contractLines = arch.upstreamDependencies.slice(0, 6).map((dep) => {
+      const used = dep.bindings.length > 0 ? ` imports [${dep.bindings.join(', ')}]` : '';
+      const sigs =
+        dep.exportedSignatures.length > 0
+          ? ` => exports: ${dep.exportedSignatures.slice(0, 4).join(' | ')}`
+          : '';
+      return `- ${dep.filePath}${used}${sigs}`;
+    });
+    parts.push(`UPSTREAM DEPENDENCY CONTRACTS (REUSE EXISTING APIS):\n${contractLines.join('\n')}`);
   }
+
+  if (arch.directCallers.length > 0) {
+    parts.push(
+      `DOWNSTREAM CALLERS IMPORTING THIS MODULE (DO NOT BREAK THEIR CONTRACTS): ${arch.directCallers.slice(0, 12).join(', ')}`
+    );
+  }
+
+  if (arch.transitiveCallers.length > 0) {
+    parts.push(
+      `TRANSITIVE 2-HOP DEPENDENTS: ${arch.transitiveCallers.slice(0, 10).join(', ')}`
+    );
+  }
+
+  if (arch.astComplexity) {
+    const ast = arch.astComplexity;
+    const hotspotStr =
+      ast.hotspots.length > 0
+        ? ` | hotspots: ${ast.hotspots
+            .slice(0, 3)
+            .map((h) => `${h.name}(CC=${h.cyclomaticComplexity}, depth=${h.maxNestingDepth})`)
+            .join(', ')}`
+        : '';
+    const hints: string[] = [];
+    if (arch.fanIn >= 3) {
+      hints.push('high fan-in hub module: preserve all exported signatures & backward compatibility');
+    }
+    if (ast.moduleCyclomaticComplexity >= 12 || ast.maxFunctionComplexity >= 10) {
+      hints.push('high cyclomatic complexity: extract cohesive pure helpers or early returns');
+    }
+    if (ast.maxNestingDepth >= 4) {
+      hints.push('deep nesting: flatten with guard clauses');
+    }
+    parts.push(
+      `ARCHITECTURAL COUPLING & AST HOTSPOTS: fanIn=${arch.fanIn}, fanOut=${arch.fanOut}, AST CC=${ast.moduleCyclomaticComplexity}, maxFnCC=${ast.maxFunctionComplexity}, maxDepth=${ast.maxNestingDepth}, typeCov=${Math.round(ast.typeCoverageRatio * 100)}%${hotspotStr}${hints.length > 0 ? ` | guidance: ${hints.join('; ')}` : ''}`
+    );
+  }
+
   return parts.join('\n');
 }

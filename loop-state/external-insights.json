@@ -1,5 +1,19 @@
 [
   {
+    "id": "xr_mxvjp8sk_kcdi",
+    "timestamp": "2026-12-20T07:49:29.156Z",
+    "sourceRepo": "craighckby-stack/ChatDev",
+    "branch": "main",
+    "filePath": "check/check_yaml.py",
+    "outcome": "readonly-harvested",
+    "analysis": "Language: Python Lines: 47 Functions: 2 Classes: 0 Imports: 5 Complexity: 2/10 (AST CC=6, maxFnCC=3, maxDepth=1, typeCov=0%) AST Hotspots: validate_design(CC=3, depth=1, L1), main(CC=3, depth=1, L1) Brain Intelligence: Gen 65 (9.64x, 60 rules) Issues (1): [LOW] Debug logging statements found: Remove or replace console.log/print with proper logging. Compounded Intelligence Guidance: - [type-safety] Language: Python Li",
+    "patternsLearned": [],
+    "neutralizedPatterns": [],
+    "riskScore": 2,
+    "verifiedDiff": false,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxvap6pu_82v2",
     "timestamp": "2026-12-20T03:37:29.922Z",
     "sourceRepo": "microsoft/terminal",

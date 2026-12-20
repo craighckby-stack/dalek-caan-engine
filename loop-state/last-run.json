@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-12-20T07:24:50.802Z",
+  "timestamp": "2026-12-20T07:59:05.929Z",
   "ok": false,
-  "cyclesRun": 1,
+  "cyclesRun": 3,
   "mutationsApplied": 0,
   "dryRun": false,
   "llmAvailable": true,
-  "errorsCount": 1,
+  "errorsCount": 3,
   "provider": "None (external LLM required)",
-  "summary": "Cycles: 1, Applied: 0, Saved Counter-Patches: 0, Errors: 1, DryRun: false"
+  "summary": "Cycles: 3, Applied: 0, Saved Counter-Patches: 0, Errors: 3, DryRun: false"
 }

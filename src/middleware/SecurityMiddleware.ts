@@ -35,13 +35,17 @@ export class SecurityMiddleware {
 
     const base = path.basename(normalizedPath).toLowerCase();
 
-    if (SecurityMiddleware.FORBIDDEN_BASENAMES.has(base)) {
+    if (
+      SecurityMiddleware.FORBIDDEN_BASENAMES.has(base) ||
+      (base.startsWith('.env.') && base !== '.env.example')
+    ) {
       return "FORBIDDEN_BASENAME";
     }
 
-    const ext = path.extname(normalizedPath).toLowerCase().substring(1);
-    if (SecurityMiddleware.FORBIDDEN_EXTENSIONS.has(ext)) {
-      return "FORBIDDEN_EXTENSION";
+    for (const forbiddenExt of SecurityMiddleware.FORBIDDEN_EXTENSIONS) {
+      if (base.endsWith(forbiddenExt)) {
+        return "FORBIDDEN_EXTENSION";
+      }
     }
 
     return null; // Safe

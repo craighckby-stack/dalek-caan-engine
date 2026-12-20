@@ -137,7 +137,7 @@ export async function executeActiveResourceSeek(params: {
       filePath,
       errorText: params.errorText,
       topic: params.topic,
-    }) || 'TypeScript AST refactoring error boundary best practices';
+    }) || 'TypeScript AST refactoring';
 
   let contextBlock = '';
   let webHitCount = 0;
@@ -147,8 +147,8 @@ export async function executeActiveResourceSeek(params: {
     try {
       const hits = await autoSearchWeb(query, {
         maxResults: 3,
-        sources: params.sources || ['duckduckgo', 'github', 'stackoverflow'],
-        timeoutMs: params.timeoutMs ?? 2500,
+        sources: params.sources || ['duckduckgo', 'wikipedia', 'github', 'stackoverflow', 'hackernews'],
+        timeoutMs: params.timeoutMs ?? 3500,
       });
       if (hits.length > 0) {
         webHitCount = hits.length;

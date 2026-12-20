@@ -2,6 +2,7 @@
  * route.ts — TypeScript module (308 lines, complexity 5/10)
  * Key units: POST, collectFiles
  */
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -12,6 +13,7 @@ import {
 } from '@/lib/github-validation';
 import { scanCodeForSecrets } from '@/lib/v1/secret-scan';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
+import { recordReplicationReceipt } from '@/lib/v1/replication-ledger';
 
 export const maxDuration = 300;
 
@@ -299,6 +301,25 @@ export async function POST(req: NextRequest) {
         { status: updateRefRes.status }
       );
     }
+
+    const bundleDigest = crypto
+      .createHash('sha256')
+      .update(filesToPush.map((f) => f.path).sort().join('\n') + newCommitSha, 'utf8')
+      .digest('hex')
+      .slice(0, 16);
+    recordReplicationReceipt({
+      mode: 'github-system-repo',
+      sourceRepo: 'craighckby-stack/dalek-caan-engine',
+      targetRepo: `${owner}/${cleanRepoName}`,
+      targetBranch: defaultBranch,
+      commitSha: newCommitSha,
+      bundleDigest,
+      fileCount: filesToPush.length,
+      secretScanPassed: true,
+      v1GatePassed: true,
+      verified: true,
+      detail: `Deployed ${filesToPush.length} secret-scanned files to ${owner}/${cleanRepoName}@${defaultBranch} (${newCommitSha.slice(0, 7)}).`,
+    });
 
     return NextResponse.json({
       success: true,

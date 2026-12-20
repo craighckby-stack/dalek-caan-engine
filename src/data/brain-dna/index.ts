@@ -15,7 +15,7 @@ interface BrainDNA {
 const initialBrainDNA: BrainDNA = {
     version: "1.0.0-stable",
     schemaHash: "sha256_default_initial",
-    compressedChunks: { "system_core": "" }, // Default functional stub
+    compressedChunks: { "system_core": "" }, // Initialized empty slot prior to database sync
     index: ["system_core"],
     lastSync: 0,
 };

@@ -12,7 +12,12 @@
 
 import { scrubPromptContext } from './prompt-scrub';
 
-export type WebSearchSource = 'duckduckgo' | 'wikipedia' | 'github' | 'stackoverflow';
+export type WebSearchSource =
+  | 'duckduckgo'
+  | 'wikipedia'
+  | 'github'
+  | 'stackoverflow'
+  | 'hackernews';
 
 export interface WebSearchResult {
   title: string;
@@ -32,6 +37,30 @@ const DEFAULT_TIMEOUT_MS = 4500;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 60;
 const USER_AGENT = 'DalekCaanEvolutionEngine/1.0 (+https://github.com/craighckby-stack/dalek-caan-engine)';
+
+const QUERY_STOPWORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'best',
+  'by',
+  'for',
+  'from',
+  'how',
+  'in',
+  'is',
+  'of',
+  'on',
+  'or',
+  'practice',
+  'practices',
+  'the',
+  'to',
+  'with',
+]);
 
 interface CacheEntry {
   expiresAt: number;
@@ -56,6 +85,16 @@ function decodeHtmlEntities(input: string): string {
 
 function stripHtmlTags(input: string): string {
   return decodeHtmlEntities(input.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+export function buildConciseFallbackQuery(query: string, maxTerms = 2): string {
+  const tokens = query
+    .replace(/[^\w\s.-]/g, ' ')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !QUERY_STOPWORDS.has(t.toLowerCase()));
+  if (tokens.length === 0) return '';
+  return tokens.slice(0, Math.max(1, maxTerms)).join(' ');
 }
 
 export function sanitizeExternalUrl(raw: string): string | null {
@@ -111,6 +150,9 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
 }
 
 export function parseDuckDuckGoLiteHtml(html: string, limit: number): WebSearchResult[] {
+  if (/anomaly-modal|bots use duckduckgo|challenge-form/i.test(html)) {
+    return [];
+  }
   const results: WebSearchResult[] = [];
   const linkRe = /<a[^>]+class=['"][^'"]*result-link[^'"]*['"][^>]+href=['"]([^'"]+)['"][^>]*>([\s\S]*?)<\/a>/gi;
   const snippetRe = /<td[^>]+class=['"][^'"]*result-snippet[^'"]*['"][^>]*>([\s\S]*?)<\/td>/gi;
@@ -141,36 +183,49 @@ export function parseDuckDuckGoLiteHtml(html: string, limit: number): WebSearchR
   return results;
 }
 
-async function searchDuckDuckGo(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
+async function queryDuckDuckGoInstantAnswer(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
   const out: WebSearchResult[] = [];
-  try {
-    const apiUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
-    const res = await fetchWithTimeout(apiUrl, timeoutMs);
-    if (res.ok) {
-      const data = (await res.json()) as {
-        Heading?: string;
-        AbstractText?: string;
-        AbstractURL?: string;
-        RelatedTopics?: Array<{ Text?: string; FirstURL?: string; Topics?: Array<{ Text?: string; FirstURL?: string }> }>;
-      };
-      if (data.AbstractText && data.AbstractURL) {
-        const safeUrl = sanitizeExternalUrl(data.AbstractURL);
-        if (safeUrl) {
-          out.push({
-            title: (data.Heading || query).slice(0, 140),
-            url: safeUrl,
-            snippet: stripHtmlTags(data.AbstractText).slice(0, 260),
-            source: 'duckduckgo',
-          });
-        }
+  const apiUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
+  const res = await fetchWithTimeout(apiUrl, timeoutMs);
+  if (!res.ok) return out;
+  const data = (await res.json()) as {
+    Heading?: string;
+    AbstractText?: string;
+    AbstractURL?: string;
+    RelatedTopics?: Array<{ Text?: string; FirstURL?: string; Topics?: Array<{ Text?: string; FirstURL?: string }> }>;
+  };
+  if (data.AbstractText && data.AbstractURL) {
+    const safeUrl = sanitizeExternalUrl(data.AbstractURL);
+    if (safeUrl) {
+      out.push({
+        title: (data.Heading || query).slice(0, 140),
+        url: safeUrl,
+        snippet: stripHtmlTags(data.AbstractText).slice(0, 260),
+        source: 'duckduckgo',
+      });
+    }
+  }
+  const topics = Array.isArray(data.RelatedTopics) ? data.RelatedTopics : [];
+  for (const topic of topics) {
+    if (out.length >= limit) break;
+    if (topic.Text && topic.FirstURL) {
+      const safeUrl = sanitizeExternalUrl(topic.FirstURL);
+      if (safeUrl) {
+        const cleaned = stripHtmlTags(topic.Text);
+        out.push({
+          title: cleaned.split(' - ')[0].slice(0, 120),
+          url: safeUrl,
+          snippet: cleaned.slice(0, 260),
+          source: 'duckduckgo',
+        });
       }
-      const topics = Array.isArray(data.RelatedTopics) ? data.RelatedTopics : [];
-      for (const topic of topics) {
+    } else if (Array.isArray(topic.Topics)) {
+      for (const nested of topic.Topics) {
         if (out.length >= limit) break;
-        if (topic.Text && topic.FirstURL) {
-          const safeUrl = sanitizeExternalUrl(topic.FirstURL);
+        if (nested.Text && nested.FirstURL) {
+          const safeUrl = sanitizeExternalUrl(nested.FirstURL);
           if (safeUrl) {
-            const cleaned = stripHtmlTags(topic.Text);
+            const cleaned = stripHtmlTags(nested.Text);
             out.push({
               title: cleaned.split(' - ')[0].slice(0, 120),
               url: safeUrl,
@@ -178,23 +233,21 @@ async function searchDuckDuckGo(query: string, limit: number, timeoutMs: number)
               source: 'duckduckgo',
             });
           }
-        } else if (Array.isArray(topic.Topics)) {
-          for (const nested of topic.Topics) {
-            if (out.length >= limit) break;
-            if (nested.Text && nested.FirstURL) {
-              const safeUrl = sanitizeExternalUrl(nested.FirstURL);
-              if (safeUrl) {
-                const cleaned = stripHtmlTags(nested.Text);
-                out.push({
-                  title: cleaned.split(' - ')[0].slice(0, 120),
-                  url: safeUrl,
-                  snippet: cleaned.slice(0, 260),
-                  source: 'duckduckgo',
-                });
-              }
-            }
-          }
         }
+      }
+    }
+  }
+  return out;
+}
+
+async function searchDuckDuckGo(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
+  const out: WebSearchResult[] = [];
+  try {
+    out.push(...(await queryDuckDuckGoInstantAnswer(query, limit, timeoutMs)));
+    if (out.length === 0) {
+      const concise = buildConciseFallbackQuery(query, 1);
+      if (concise && concise.toLowerCase() !== query.toLowerCase()) {
+        out.push(...(await queryDuckDuckGoInstantAnswer(concise, limit, timeoutMs)));
       }
     }
   } catch {
@@ -220,23 +273,33 @@ async function searchDuckDuckGo(query: string, limit: number, timeoutMs: number)
 
 async function searchWikipedia(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
   try {
-    const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=1&format=json&srlimit=${limit}`;
-    const res = await fetchWithTimeout(url, timeoutMs);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      query?: { search?: Array<{ title?: string; snippet?: string; pageid?: number }> };
+    const run = async (q: string) => {
+      const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&utf8=1&format=json&srlimit=${limit}`;
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return [] as WebSearchResult[];
+      const data = (await res.json()) as {
+        query?: { search?: Array<{ title?: string; snippet?: string; pageid?: number }> };
+      };
+      const items = data.query?.search;
+      if (!Array.isArray(items)) return [] as WebSearchResult[];
+      return items
+        .filter((item) => typeof item.title === 'string' && typeof item.pageid === 'number')
+        .slice(0, limit)
+        .map((item) => ({
+          title: item.title!.slice(0, 140),
+          url: `https://en.wikipedia.org/?curid=${item.pageid}`,
+          snippet: stripHtmlTags(item.snippet || '').slice(0, 260),
+          source: 'wikipedia' as const,
+        }));
     };
-    const items = data.query?.search;
-    if (!Array.isArray(items)) return [];
-    return items
-      .filter((item) => typeof item.title === 'string' && typeof item.pageid === 'number')
-      .slice(0, limit)
-      .map((item) => ({
-        title: item.title!.slice(0, 140),
-        url: `https://en.wikipedia.org/?curid=${item.pageid}`,
-        snippet: stripHtmlTags(item.snippet || '').slice(0, 260),
-        source: 'wikipedia' as const,
-      }));
+
+    const primary = await run(query);
+    if (primary.length > 0) return primary;
+    const concise = buildConciseFallbackQuery(query, 2);
+    if (concise && concise.toLowerCase() !== query.toLowerCase()) {
+      return await run(concise);
+    }
+    return [];
   } catch {
     return [];
   }
@@ -244,39 +307,49 @@ async function searchWikipedia(query: string, limit: number, timeoutMs: number):
 
 async function searchGithubRepos(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
   try {
-    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=${limit}`;
-    const res = await fetchWithTimeout(url, timeoutMs);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      items?: Array<{
-        full_name?: string;
-        html_url?: string;
-        description?: string | null;
-        stargazers_count?: number;
-        language?: string | null;
-      }>;
+    const run = async (q: string): Promise<WebSearchResult[]> => {
+      const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${limit}`;
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        items?: Array<{
+          full_name?: string;
+          html_url?: string;
+          description?: string | null;
+          stargazers_count?: number;
+          language?: string | null;
+        }>;
+      };
+      const items = data.items;
+      if (!Array.isArray(items)) return [];
+      const out: WebSearchResult[] = [];
+      for (const item of items.slice(0, limit)) {
+        if (!item.full_name || !item.html_url) continue;
+        const safeUrl = sanitizeExternalUrl(item.html_url);
+        if (!safeUrl) continue;
+        const meta = [
+          item.language || 'multi-lang',
+          typeof item.stargazers_count === 'number' ? `${item.stargazers_count} stars` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        out.push({
+          title: item.full_name.slice(0, 140),
+          url: safeUrl,
+          snippet: `${item.description ? stripHtmlTags(item.description).slice(0, 200) : 'GitHub repository'} (${meta})`,
+          source: 'github',
+        });
+      }
+      return out;
     };
-    const items = data.items;
-    if (!Array.isArray(items)) return [];
-    const out: WebSearchResult[] = [];
-    for (const item of items.slice(0, limit)) {
-      if (!item.full_name || !item.html_url) continue;
-      const safeUrl = sanitizeExternalUrl(item.html_url);
-      if (!safeUrl) continue;
-      const meta = [
-        item.language || 'multi-lang',
-        typeof item.stargazers_count === 'number' ? `${item.stargazers_count} stars` : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
-      out.push({
-        title: item.full_name.slice(0, 140),
-        url: safeUrl,
-        snippet: `${item.description ? stripHtmlTags(item.description).slice(0, 200) : 'GitHub repository'} (${meta})`,
-        source: 'github',
-      });
+
+    const primary = await run(query);
+    if (primary.length > 0) return primary;
+    const concise = buildConciseFallbackQuery(query, 2);
+    if (concise && concise.toLowerCase() !== query.toLowerCase()) {
+      return await run(concise);
     }
-    return out;
+    return [];
   } catch {
     return [];
   }
@@ -284,34 +357,91 @@ async function searchGithubRepos(query: string, limit: number, timeoutMs: number
 
 async function searchStackOverflow(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
   try {
-    const url = `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=${limit}&q=${encodeURIComponent(query)}`;
-    const res = await fetchWithTimeout(url, timeoutMs);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      items?: Array<{
-        title?: string;
-        link?: string;
-        score?: number;
-        is_answered?: boolean;
-        tags?: string[];
-      }>;
+    const run = async (q: string): Promise<WebSearchResult[]> => {
+      const url = `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=${limit}&q=${encodeURIComponent(q)}`;
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        items?: Array<{
+          title?: string;
+          link?: string;
+          score?: number;
+          is_answered?: boolean;
+          tags?: string[];
+        }>;
+      };
+      const items = data.items;
+      if (!Array.isArray(items)) return [];
+      const out: WebSearchResult[] = [];
+      for (const item of items.slice(0, limit)) {
+        if (!item.title || !item.link) continue;
+        const safeUrl = sanitizeExternalUrl(item.link);
+        if (!safeUrl) continue;
+        const tagStr = Array.isArray(item.tags) ? item.tags.slice(0, 4).join(', ') : '';
+        out.push({
+          title: stripHtmlTags(item.title).slice(0, 140),
+          url: safeUrl,
+          snippet: `StackOverflow (${item.is_answered ? 'answered' : 'open'}, score ${item.score ?? 0})${tagStr ? ` [${tagStr}]` : ''}`,
+          source: 'stackoverflow',
+        });
+      }
+      return out;
     };
-    const items = data.items;
-    if (!Array.isArray(items)) return [];
-    const out: WebSearchResult[] = [];
-    for (const item of items.slice(0, limit)) {
-      if (!item.title || !item.link) continue;
-      const safeUrl = sanitizeExternalUrl(item.link);
-      if (!safeUrl) continue;
-      const tagStr = Array.isArray(item.tags) ? item.tags.slice(0, 4).join(', ') : '';
-      out.push({
-        title: stripHtmlTags(item.title).slice(0, 140),
-        url: safeUrl,
-        snippet: `StackOverflow (${item.is_answered ? 'answered' : 'open'}, score ${item.score ?? 0})${tagStr ? ` [${tagStr}]` : ''}`,
-        source: 'stackoverflow',
-      });
+
+    const primary = await run(query);
+    if (primary.length > 0) return primary;
+    const concise = buildConciseFallbackQuery(query, 2);
+    if (concise && concise.toLowerCase() !== query.toLowerCase()) {
+      return await run(concise);
     }
-    return out;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+async function searchHackerNews(query: string, limit: number, timeoutMs: number): Promise<WebSearchResult[]> {
+  try {
+    const run = async (q: string): Promise<WebSearchResult[]> => {
+      const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=${limit}`;
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        hits?: Array<{
+          objectID?: string;
+          title?: string | null;
+          url?: string | null;
+          points?: number | null;
+          num_comments?: number | null;
+          story_text?: string | null;
+        }>;
+      };
+      const hits = data.hits;
+      if (!Array.isArray(hits)) return [];
+      const out: WebSearchResult[] = [];
+      for (const hit of hits.slice(0, limit)) {
+        if (!hit.title) continue;
+        const fallbackHnUrl = hit.objectID ? `https://news.ycombinator.com/item?id=${encodeURIComponent(hit.objectID)}` : '';
+        const safeUrl = sanitizeExternalUrl(hit.url || fallbackHnUrl);
+        if (!safeUrl) continue;
+        const textPreview = hit.story_text ? ` — ${stripHtmlTags(hit.story_text).slice(0, 150)}` : '';
+        out.push({
+          title: stripHtmlTags(hit.title).slice(0, 140),
+          url: safeUrl,
+          snippet: `Hacker News (${hit.points ?? 0} pts, ${hit.num_comments ?? 0} comments)${textPreview}`,
+          source: 'hackernews',
+        });
+      }
+      return out;
+    };
+
+    const primary = await run(query);
+    if (primary.length > 0) return primary;
+    const concise = buildConciseFallbackQuery(query, 2);
+    if (concise && concise.toLowerCase() !== query.toLowerCase()) {
+      return await run(concise);
+    }
+    return [];
   } catch {
     return [];
   }
@@ -369,7 +499,7 @@ export function buildSearchQueryFromContext(params: {
       .replace(/[-_]+/g, ' ')
       .trim();
     if (stem && stem.length >= 3 && stem !== 'route' && stem !== 'page' && stem !== 'index') {
-      return `TypeScript ${stem} best practices`.slice(0, 120);
+      return `TypeScript ${stem}`.slice(0, 120);
     }
   }
   return '';
@@ -395,7 +525,7 @@ export async function autoSearchWeb(
   const sources: WebSearchSource[] =
     options.sources && options.sources.length > 0
       ? options.sources
-      : ['duckduckgo', 'wikipedia', 'github', 'stackoverflow'];
+      : ['duckduckgo', 'wikipedia', 'github', 'stackoverflow', 'hackernews'];
 
   const cacheKey = `${sources.slice().sort().join(',')}|${maxResults}|${query.toLowerCase()}`;
   if (!options.skipCache) {
@@ -412,6 +542,7 @@ export async function autoSearchWeb(
     else if (src === 'wikipedia') tasks.push(searchWikipedia(query, Math.min(perSourceLimit, 2), timeoutMs));
     else if (src === 'github') tasks.push(searchGithubRepos(query, Math.min(perSourceLimit, 3), timeoutMs));
     else if (src === 'stackoverflow') tasks.push(searchStackOverflow(query, Math.min(perSourceLimit, 2), timeoutMs));
+    else if (src === 'hackernews') tasks.push(searchHackerNews(query, Math.min(perSourceLimit, 2), timeoutMs));
   }
 
   const settled = await Promise.allSettled(tasks);

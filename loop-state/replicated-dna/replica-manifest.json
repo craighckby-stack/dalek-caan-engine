@@ -1,6 +1,6 @@
 {
   "schemaVersion": "dalek-replica-v1",
-  "createdAt": "2026-12-20T07:03:15.354Z",
+  "createdAt": "2026-12-20T07:24:55.244Z",
   "generation": 64,
   "compoundingIndex": 9.48,
   "brainSubstrateDigest": "fbbb035e27fa0037",
@@ -23,8 +23,8 @@
     },
     {
       "path": "src/lib/v1/resource-seeker.ts",
-      "sha256": "dab86089bc35858871b22cd604f9aaa8603eee2433da35faad385cd2e0e139d4",
-      "bytes": 7154
+      "sha256": "35df526442d444b958dbd3337a7f2198737148118b0ee0909999c0cfef5bc77f",
+      "bytes": 7151
     },
     {
       "path": "src/lib/v1/replication-ledger.ts",
@@ -38,8 +38,8 @@
     },
     {
       "path": "src/lib/v1/self-improve-proof.ts",
-      "sha256": "a263b984e5afa0a630afc841578ee29bad4863941659f22a96dba25b43e757cc",
-      "bytes": 16858
+      "sha256": "1a9900b1e1dc43f4b4f23814f0da2cae8522628f7e3022ea6575d8c85c38e2be",
+      "bytes": 16318
     }
   ]
 }

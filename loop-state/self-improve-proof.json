@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T07:01:27.828Z",
+  "timestamp": "2026-12-20T07:23:13.342Z",
   "verdict": "HARNESS_PASSED",
   "summary": "Safety, truncation, syntax & rollback harness passed (11/11 integrity, tsc errors=0, truncation=BLOCKED · tsSyntax=BLOCKED · pySyntax=BLOCKED · shSyntax=BLOCKED · diffRevert=TRIGGERED); no live disk diff applied (External LLM unavailable.).",
   "baseline": {
@@ -26,36 +26,21 @@
     "differentialRevertTriggered": true,
     "detail": "truncation=BLOCKED · tsSyntax=BLOCKED · pySyntax=BLOCKED · shSyntax=BLOCKED · diffRevert=TRIGGERED"
   },
-  "cognitiveDelta": {
-    "complexityDelta": -4,
-    "maxFunctionComplexityDelta": -2,
-    "nestingDepthDelta": 0,
-    "typeCoverageDelta": 0.5,
-    "asyncErrorBoundaryGain": 0,
-    "smellsFixed": 2,
-    "smellsIntroduced": 0,
-    "unusedSymbolsInserted": [],
-    "cognitiveScoreBefore": 76,
-    "cognitiveScoreAfter": 95,
-    "scoreDelta": 19,
-    "improved": true,
-    "summary": "Cognitive score 76 -> 95 (+19): CC 3 -> 7, smells fixed=2, unused inserted=0."
-  },
   "resourceSeek": {
-    "query": "TypeScript AST refactoring error boundary best practices",
-    "webHitCount": 0,
+    "query": "TypeScript AST refactoring",
+    "webHitCount": 3,
     "liveProvidersCount": 1,
-    "heapUsedMb": 163,
+    "heapUsedMb": 170.2,
     "recommendedTournamentDepth": 3,
     "consumedByPrompt": true
   },
   "replicationReceipt": {
     "mode": "substrate-snapshot",
     "targetRepo": "local:loop-state/replicated-dna",
-    "bundleDigest": "17c36709d628eeb9",
+    "bundleDigest": "dcdf3f557810a14d",
     "fileCount": 9,
     "verified": true,
-    "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=17c36709d628eeb9)."
+    "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=dcdf3f557810a14d)."
   },
   "cycle": {
     "targetFile": "src/app/api/github/branches/route.ts",

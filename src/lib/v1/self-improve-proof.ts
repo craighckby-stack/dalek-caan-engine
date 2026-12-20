@@ -23,7 +23,6 @@ import {
   runAutonomousSelfEnhanceBatch,
 } from './self-enhance-engine';
 import { isFileSaturated, loadSafetyState } from './safety-state';
-import { evaluateCognitiveDelta } from './cognitive-evaluator';
 import { executeActiveResourceSeek } from './resource-seeker';
 import { replicateSubstrateBundle } from './replication-ledger';
 
@@ -215,7 +214,7 @@ export async function runSelfImprovementProof(options: {
     filePath: targetFile || 'src/lib/v1/cognitive-evaluator.ts',
     apiKeys: options.apiKeys,
     enableWebSearch: !options.skipLiveApply,
-    timeoutMs: 2000,
+    timeoutMs: 3500,
     projectRoot,
   });
   const preSnapshots = new Map<string, string>();
@@ -358,14 +357,6 @@ export async function runSelfImprovementProof(options: {
 
   // 3. Replicate verified Brain DNA + V1 substrate bundle (local round-trip SHA-256 verification)
   const replicaReceipt = replicateSubstrateBundle({ projectRoot });
-  const unusedGuardProbe = evaluateCognitiveDelta(
-    'src/lib/canary-proof.ts',
-    'export async function loadData(x: any) { try { return x; } catch {} }',
-    'export async function loadData(x: number): Promise<number> { try { return Number.isFinite(x) ? x : 0; } catch (err) { throw err instanceof Error ? err : new Error(String(err)); } }'
-  );
-  if (!cognitiveDelta && !applied && unusedGuardProbe.metrics.improved) {
-    cognitiveDelta = unusedGuardProbe.metrics;
-  }
 
   const report: SelfImproveProofReport = {
     timestamp,

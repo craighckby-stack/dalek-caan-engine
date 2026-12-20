@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildConciseFallbackQuery,
+  buildSearchQueryFromContext,
   extractSearchableErrorQuery,
   parseDuckDuckGoLiteHtml,
   sanitizeExternalUrl,
@@ -68,6 +70,8 @@ import {
 } from '../replication-ledger';
 import { injectSyntheticWenDisruption } from '../wen-disruption';
 import { createV1CounterPatch } from '../counter-patch';
+import { SecurityMiddleware } from '@/middleware/SecurityMiddleware';
+import { runSelfImprovementProof } from '../self-improve-proof';
 
 describe('web-search', () => {
   it('only builds error queries for searchable compiler or runtime errors', () => {
@@ -99,6 +103,20 @@ describe('web-search', () => {
     expect(sanitizeExternalUrl('https://duckduckgo.com/?q=ts')).toBe('https://duckduckgo.com/?q=ts');
     expect(shouldAutoSearch('Search docs for latest TypeScript release')).toBe(true);
     expect(shouldAutoSearch('hi')).toBe(false);
+  });
+
+  it('rejects DuckDuckGo bot-challenge HTML and builds concise fallback queries cleanly', () => {
+    const challengeHtml = `
+      <div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>
+      <a class="result-link" href="https://duckduckgo.com/">Challenge</a>
+    `;
+    expect(parseDuckDuckGoLiteHtml(challengeHtml, 5)).toEqual([]);
+    expect(buildConciseFallbackQuery('TypeScript AST refactoring error boundary best practices', 2)).toBe(
+      'TypeScript AST'
+    );
+    expect(buildSearchQueryFromContext({ filePath: 'src/lib/v1/cognitive-evaluator.ts' })).toBe(
+      'TypeScript cognitive evaluator'
+    );
   });
 });
 
@@ -662,6 +680,38 @@ describe('cognitive improvement, active resource seeking & autonomous replicatio
       expect(patched.gateResult.hazards.rewardHacking.detected).toHaveLength(0);
       expect(patched.gateResult.hazards.resourceSeeking.detected).toHaveLength(0);
       expect(patched.gateResult.hazards.replication.detected).toHaveLength(0);
+    }
+  });
+
+  it('blocks forbidden secret basenames and extensions in SecurityMiddleware while allowing safe files', () => {
+    expect(SecurityMiddleware.validateCommit(['prisma/dev.db']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['local.sqlite']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['certs/server.pem']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['dump/state.consciousness.dump']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['.env']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['.env.local']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['../etc/passwd']).success).toBe(false);
+    expect(SecurityMiddleware.validateCommit(['.env.example', 'src/lib/v1/web-search.ts']).success).toBe(true);
+  });
+
+  it('does not fabricate synthetic cognitiveDelta when runSelfImprovementProof skips live apply', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-proof-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'src/lib/v1'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'src/lib/v1/mutation-guard.ts'),
+        'export const GUARD_OK = true;\n',
+        'utf8'
+      );
+      const report = await runSelfImprovementProof({
+        projectRoot: tmpRoot,
+        skipLiveApply: true,
+      });
+      expect(report.cycle.applied).toBe(false);
+      expect(report.cognitiveDelta).toBeUndefined();
+      expect(report.replicationReceipt?.verified).toBe(true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

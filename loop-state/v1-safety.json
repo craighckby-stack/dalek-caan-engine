@@ -8,7 +8,7 @@
     "typecheck": 1,
     "lint": 0,
     "runtime": 0,
-    "llm": 1,
+    "llm": 2,
     "gate": 0,
     "auth": 0
   },

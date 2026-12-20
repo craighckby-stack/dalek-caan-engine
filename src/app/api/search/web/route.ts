@@ -10,6 +10,7 @@ const ALLOWED_SOURCES = new Set<WebSearchSource>([
   'wikipedia',
   'github',
   'stackoverflow',
+  'hackernews',
 ]);
 
 export async function POST(req: NextRequest) {

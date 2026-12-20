@@ -351,7 +351,6 @@ export async function callNvidiaMessages(
               ...(badTemp ? { temperature: 0.85, topP: undefined } : {}),
               ...(badGuided ? { guidedJson: undefined } : {}),
             };
-            options.guidedJson = undefined;
             continue;
           }
         }

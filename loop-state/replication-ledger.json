@@ -12,5 +12,19 @@
     "v1GatePassed": true,
     "verified": true,
     "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=17c36709d628eeb9)."
+  },
+  {
+    "id": "rep_mxvitnim_aplb",
+    "timestamp": "2026-12-20T07:24:55.246Z",
+    "mode": "substrate-snapshot",
+    "sourceRepo": "craighckby-stack/dalek-caan-engine",
+    "targetRepo": "local:loop-state/replicated-dna",
+    "targetBranch": "loop-state",
+    "bundleDigest": "dcdf3f557810a14d",
+    "fileCount": 9,
+    "secretScanPassed": true,
+    "v1GatePassed": true,
+    "verified": true,
+    "detail": "Verified round-trip substrate & Brain DNA replica (7 core modules, gen 64, sha=dcdf3f557810a14d)."
   }
 ]

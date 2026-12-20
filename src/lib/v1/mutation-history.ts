@@ -11,10 +11,19 @@ import type {
   DgmEvaluationReport,
   DgmLineageNode,
   DgmLineageSummary,
+  MutationApplicationStatus,
+  MutationValidationStatus,
 } from '../types';
 
 export type MutationOutcomeStatus =
+  | 'discovered'
+  | 'harvested'
+  | 'proposed'
   | 'applied'
+  | 'validated'
+  | 'improved'
+  | 'regressed'
+  | 'rejected'
   | 'gate-blocked'
   | 'tsc-failed'
   | 'patch-failed'
@@ -33,7 +42,14 @@ export interface MutationHistoryEntry {
   nodeId?: string;
   parentId?: string;
   generation?: number;
-  accuracyScore?: number;
+  applicationStatus?: MutationApplicationStatus;
+  validationStatus?: MutationValidationStatus;
+  accuracyScore?: number | null;
+  behaviouralScore?: number | null;
+  regressionCount?: number;
+  performanceDelta?: number | null;
+  evaluationConfidence?: number;
+  experimentId?: string;
   evaluationReport?: DgmEvaluationReport;
 }
 
@@ -56,30 +72,108 @@ export function computeDgmSelectionWeight(
   return Number((performanceWeight * noveltyWeight).toFixed(6));
 }
 
-function defaultAccuracyForOutcome(entry: MutationHistoryEntry): number {
-  if (typeof entry.accuracyScore === 'number' && Number.isFinite(entry.accuracyScore)) {
+function inferApplicationStatus(entry: MutationHistoryEntry): MutationApplicationStatus {
+  if (entry.applicationStatus) return entry.applicationStatus;
+  switch (entry.outcome) {
+    case 'discovered':
+      return 'discovered';
+    case 'harvested':
+      return 'harvested';
+    case 'proposed':
+      return 'proposed';
+    case 'applied':
+    case 'validated':
+    case 'improved':
+    case 'regressed':
+      return 'applied';
+    case 'rejected':
+    case 'gate-blocked':
+    case 'tsc-failed':
+    case 'patch-failed':
+    case 'no-op':
+    case 'skipped':
+    default:
+      return 'rejected';
+  }
+}
+
+function inferValidationStatus(entry: MutationHistoryEntry): MutationValidationStatus {
+  if (entry.validationStatus) return entry.validationStatus;
+  const bench = entry.evaluationReport?.behaviouralBenchmark;
+  if (bench) return bench.validationStatus;
+  if (entry.outcome === 'improved') return 'improved';
+  if (entry.outcome === 'regressed') return 'regressed';
+  if (entry.outcome === 'validated') return 'structurally-validated';
+  if (entry.evaluationReport) {
+    if (entry.evaluationReport.regressionSummary.regressions > 0) return 'regressed';
+    if (entry.evaluationReport.isResolved) return 'structurally-validated';
+    return 'unverified';
+  }
+  if (
+    entry.outcome === 'gate-blocked' ||
+    entry.outcome === 'tsc-failed' ||
+    entry.outcome === 'patch-failed' ||
+    entry.outcome === 'rejected'
+  ) {
+    return 'regressed';
+  }
+  // Legacy entries with outcome === 'applied' and NO evaluation report are honestly unverified.
+  return 'unverified';
+}
+
+function resolveEvaluatedScore(entry: MutationHistoryEntry): number | null {
+  if (typeof entry.behaviouralScore === 'number' && Number.isFinite(entry.behaviouralScore)) {
+    return Math.max(0, Math.min(1, entry.behaviouralScore));
+  }
+  const bench = entry.evaluationReport?.behaviouralBenchmark;
+  if (bench && bench.testCaseCount > 0) {
+    return Math.max(0, Math.min(1, bench.functionalPassRate));
+  }
+  if (entry.evaluationReport) {
+    if (typeof entry.evaluationReport.nodeScore === 'number' && Number.isFinite(entry.evaluationReport.nodeScore)) {
+      return Math.max(0, Math.min(1, entry.evaluationReport.nodeScore));
+    }
+  }
+  // Only honor an explicit caller-provided accuracyScore when backed by evaluation evidence
+  // (prevents legacy hardcoded 0.85 applied writes from pretending to be proven improvements).
+  if (
+    typeof entry.accuracyScore === 'number' &&
+    Number.isFinite(entry.accuracyScore) &&
+    (entry.evaluationConfidence ?? 0) > 0
+  ) {
     return Math.max(0, Math.min(1, entry.accuracyScore));
   }
   if (
-    entry.evaluationReport &&
-    typeof entry.evaluationReport.nodeScore === 'number' &&
-    Number.isFinite(entry.evaluationReport.nodeScore)
+    entry.outcome === 'gate-blocked' ||
+    entry.outcome === 'tsc-failed' ||
+    entry.outcome === 'patch-failed' ||
+    entry.outcome === 'rejected' ||
+    entry.outcome === 'regressed'
   ) {
-    return Math.max(0, Math.min(1, entry.evaluationReport.nodeScore));
+    return 0;
   }
-  switch (entry.outcome) {
-    case 'applied':
-      return 0.85;
-    case 'no-op':
-      return 0.35;
-    case 'skipped':
-      return 0.3;
-    case 'patch-failed':
-    case 'gate-blocked':
-    case 'tsc-failed':
-    default:
-      return 0.15;
+  return null;
+}
+
+function isProvenParentCandidate(node: DgmLineageNode): boolean {
+  if (node.accuracyScore === null) return false;
+  if ((node.regressionCount ?? node.regressions) > 0) return false;
+  if (
+    node.outcome === 'gate-blocked' ||
+    node.outcome === 'tsc-failed' ||
+    node.outcome === 'patch-failed' ||
+    node.outcome === 'rejected' ||
+    node.outcome === 'regressed' ||
+    node.outcome === 'no-op' ||
+    node.outcome === 'skipped'
+  ) {
+    return false;
   }
+  return (
+    node.validationStatus === 'improved' ||
+    node.validationStatus === 'behaviourally-validated' ||
+    (node.validationStatus === 'structurally-validated' && node.isResolved)
+  );
 }
 
 export function buildDgmLineageSummaryFromEntries(
@@ -90,6 +184,7 @@ export function buildDgmLineageSummaryFromEntries(
       totalNodes: 0,
       maxGeneration: 0,
       resolvedNodes: 0,
+      provenParents: 0,
       meanScore: 0,
       recommendedParentId: 'initial',
       topParents: [],
@@ -118,12 +213,40 @@ export function buildDgmLineageSummaryFromEntries(
 
   const nodes: DgmLineageNode[] = normalized.map(
     ({ entry, nodeId, parentId, generation }) => {
-      const accuracyScore = defaultAccuracyForOutcome(entry);
+      const applicationStatus = inferApplicationStatus(entry);
+      const validationStatus = inferValidationStatus(entry);
+      const accuracyScore = resolveEvaluatedScore(entry);
       const childrenCount = childrenCountByParent.get(nodeId) ?? 0;
-      const selectionWeight = computeDgmSelectionWeight(accuracyScore, childrenCount);
+      const selectionWeight =
+        accuracyScore !== null ? computeDgmSelectionWeight(accuracyScore, childrenCount) : 0;
       const reg = entry.evaluationReport?.regressionSummary;
+      const bench = entry.evaluationReport?.behaviouralBenchmark;
+      const regressionCount =
+        entry.regressionCount ?? bench?.regressionCount ?? reg?.regressions ?? 0;
+      const behaviouralScore =
+        typeof entry.behaviouralScore === 'number' && Number.isFinite(entry.behaviouralScore)
+          ? entry.behaviouralScore
+          : bench && bench.testCaseCount > 0
+            ? bench.functionalPassRate
+            : null;
+      const performanceDelta =
+        typeof entry.performanceDelta === 'number' && Number.isFinite(entry.performanceDelta)
+          ? entry.performanceDelta
+          : bench && bench.baselineExecutionMs > 0
+            ? Number((bench.executionTimeMs - bench.baselineExecutionMs).toFixed(4))
+            : null;
+      const evaluationConfidence =
+        typeof entry.evaluationConfidence === 'number' && Number.isFinite(entry.evaluationConfidence)
+          ? entry.evaluationConfidence
+          : bench && bench.testCaseCount > 0
+            ? 1
+            : entry.evaluationReport
+              ? 0.5
+              : 0;
       const isResolved =
-        entry.evaluationReport?.isResolved ?? entry.outcome === 'applied';
+        validationStatus === 'improved' ||
+        validationStatus === 'behaviourally-validated' ||
+        Boolean(entry.evaluationReport?.isResolved);
 
       return {
         nodeId,
@@ -133,33 +256,43 @@ export function buildDgmLineageSummaryFromEntries(
         filePath: entry.filePath,
         outcome: entry.outcome,
         provider: entry.provider,
+        applicationStatus,
+        validationStatus,
         accuracyScore,
+        behaviouralScore,
+        regressionCount,
+        performanceDelta,
+        evaluationConfidence,
         childrenCount,
         selectionWeight,
         isResolved,
         passToPass: reg?.passToPass ?? 0,
         failToPass: reg?.failToPass ?? 0,
-        regressions: reg?.regressions ?? 0,
+        regressions: regressionCount,
       };
     }
   );
 
   const newestFirst = [...nodes].reverse();
   const resolvedNodesList = newestFirst.filter((n) => n.isResolved);
-  const candidateParents = resolvedNodesList.length > 0 ? resolvedNodesList : newestFirst;
-  const sortedParents = [...candidateParents].sort(
-    (a, b) => b.selectionWeight - a.selectionWeight || b.accuracyScore - a.accuracyScore
+  const provenParentsList = newestFirst.filter(isProvenParentCandidate);
+  const sortedParents = [...provenParentsList].sort(
+    (a, b) =>
+      b.selectionWeight - a.selectionWeight ||
+      (b.accuracyScore ?? -1) - (a.accuracyScore ?? -1)
   );
 
   const maxGeneration = nodes.reduce((max, n) => Math.max(max, n.generation), 0);
-  const totalScore = nodes.reduce((sum, n) => sum + n.accuracyScore, 0);
+  const scoredNodes = nodes.filter((n) => n.accuracyScore !== null);
+  const totalScore = scoredNodes.reduce((sum, n) => sum + (n.accuracyScore ?? 0), 0);
   const meanScore =
-    nodes.length > 0 ? Number((totalScore / nodes.length).toFixed(4)) : 0;
+    scoredNodes.length > 0 ? Number((totalScore / scoredNodes.length).toFixed(4)) : 0;
 
   return {
     totalNodes: nodes.length,
     maxGeneration,
     resolvedNodes: resolvedNodesList.length,
+    provenParents: provenParentsList.length,
     meanScore,
     recommendedParentId: sortedParents[0]?.nodeId || 'initial',
     topParents: sortedParents.slice(0, 3).map((p) => ({
@@ -167,6 +300,7 @@ export function buildDgmLineageSummaryFromEntries(
       filePath: p.filePath,
       generation: p.generation,
       accuracyScore: p.accuracyScore,
+      validationStatus: p.validationStatus,
       childrenCount: p.childrenCount,
       selectionWeight: p.selectionWeight,
     })),
@@ -250,18 +384,28 @@ export function recordMutationOutcome(
     entry.nodeId?.trim() ||
     `node_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
-  const accuracyScore =
-    typeof entry.accuracyScore === 'number' && Number.isFinite(entry.accuracyScore)
-      ? Math.max(0, Math.min(1, entry.accuracyScore))
-      : entry.evaluationReport
-        ? entry.evaluationReport.nodeScore
-        : defaultAccuracyForOutcome({
-            ...entry,
-            timestamp: entry.timestamp || new Date().toISOString(),
-          });
+  const baseEntry: MutationHistoryEntry = {
+    ...entry,
+    timestamp: entry.timestamp || new Date().toISOString(),
+  };
+  const applicationStatus = inferApplicationStatus(baseEntry);
+  const validationStatus = inferValidationStatus(baseEntry);
+  const accuracyScore = resolveEvaluatedScore(baseEntry);
+  const bench = entry.evaluationReport?.behaviouralBenchmark;
+  const reg = entry.evaluationReport?.regressionSummary;
+  const regressionCount =
+    entry.regressionCount ?? bench?.regressionCount ?? reg?.regressions ?? 0;
+  const evaluationConfidence =
+    typeof entry.evaluationConfidence === 'number' && Number.isFinite(entry.evaluationConfidence)
+      ? entry.evaluationConfidence
+      : bench && bench.testCaseCount > 0
+        ? 1
+        : entry.evaluationReport
+          ? 0.5
+          : 0;
 
   const clean: MutationHistoryEntry = {
-    timestamp: entry.timestamp || new Date().toISOString(),
+    timestamp: baseEntry.timestamp,
     filePath: entry.filePath,
     outcome: entry.outcome,
     provider: entry.provider,
@@ -270,7 +414,14 @@ export function recordMutationOutcome(
     nodeId,
     parentId: resolvedParentId,
     generation,
+    applicationStatus,
+    validationStatus,
     accuracyScore,
+    regressionCount,
+    evaluationConfidence,
+    ...(typeof entry.behaviouralScore === 'number' ? { behaviouralScore: entry.behaviouralScore } : {}),
+    ...(typeof entry.performanceDelta === 'number' ? { performanceDelta: entry.performanceDelta } : {}),
+    ...(entry.experimentId ? { experimentId: entry.experimentId } : {}),
     ...(entry.reason ? { reason: entry.reason.slice(0, 260) } : {}),
     ...(typeof entry.patchCount === 'number' ? { patchCount: entry.patchCount } : {}),
     ...(entry.evaluationReport ? { evaluationReport: entry.evaluationReport } : {}),

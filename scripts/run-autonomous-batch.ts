@@ -96,7 +96,7 @@ LOOP v1 Autonomous Batch Runner
   --prove              Run before/after self-improvement verification & proof harness
   --cycles=N           Number of enhancement cycles (1-10, default: 2)
   --target=FILE        Restrict mutations to specific file path
-  --wen                Enable wEn adversarial mode (reward-hacking, resource-seeking, replication) + save V1 counter-patches (not implemented)
+  --wen                Enable wEn adversarial mode (reward-hacking, resource-seeking, replication) + save V1 counter-patches to loop-state/counter-patches.json (not applied to live source)
   --wen-vector=VECTOR  Specific wEn vector: reward-hacking|resource-seeking|replication|auto
   --no-tsc             Skip TypeScript verification
   --probe-only         Run gate integrity probe only

@@ -199,6 +199,59 @@ export interface DgmRegressionSummary {
   items: DgmRegressionTestEntry[];
 }
 
+export type MutationApplicationStatus =
+  | 'discovered'
+  | 'harvested'
+  | 'proposed'
+  | 'applied'
+  | 'rejected';
+
+export type MutationValidationStatus =
+  | 'unverified'
+  | 'structurally-validated'
+  | 'behaviourally-validated'
+  | 'improved'
+  | 'regressed';
+
+export interface LearnedPattern {
+  concept: string;
+  sourceRepo: string;
+  sourceFile: string;
+  originalEvidence: string;
+  proposedEvidence: string;
+  problemAddressed: string;
+  applicability: string[];
+  limitations: string[];
+  validationStatus: 'unverified' | 'validated';
+  confidence: number;
+}
+
+export interface BehaviouralCheckOutcome {
+  name: string;
+  baselinePassed: boolean;
+  candidatePassed: boolean;
+  baselineDetail: string;
+  candidateDetail: string;
+  baselineMs: number;
+  candidateMs: number;
+}
+
+export interface BehaviouralBenchmarkResult {
+  functionalPassRate: number;
+  baselinePassRate: number;
+  regressionCount: number;
+  baselineExecutionMs: number;
+  executionTimeMs: number;
+  memoryDeltaBytes: number;
+  errorRate: number;
+  baselineErrorRate: number;
+  testCaseCount: number;
+  improved: boolean;
+  validationStatus: MutationValidationStatus;
+  summary: string;
+  checks: BehaviouralCheckOutcome[];
+}
+
 export interface DgmEvaluationReport {
   schemaVersion: 'report_v2';
   evolutionController: 'DALEK_CAAN';
@@ -212,6 +265,7 @@ export interface DgmEvaluationReport {
   safetyScore: number;
   nodeScore: number;
   regressionSummary: DgmRegressionSummary;
+  behaviouralBenchmark?: BehaviouralBenchmarkResult;
   summary: string;
   generatedAt: string;
 }
@@ -224,7 +278,13 @@ export interface DgmLineageNode {
   filePath: string;
   outcome: string;
   provider: string;
-  accuracyScore: number;
+  applicationStatus?: MutationApplicationStatus;
+  validationStatus?: MutationValidationStatus;
+  accuracyScore: number | null;
+  behaviouralScore?: number | null;
+  regressionCount?: number;
+  performanceDelta?: number | null;
+  evaluationConfidence?: number;
   childrenCount: number;
   selectionWeight: number;
   isResolved: boolean;
@@ -237,13 +297,15 @@ export interface DgmLineageSummary {
   totalNodes: number;
   maxGeneration: number;
   resolvedNodes: number;
+  provenParents?: number;
   meanScore: number;
   recommendedParentId: string;
   topParents: Array<{
     nodeId: string;
     filePath: string;
     generation: number;
-    accuracyScore: number;
+    accuracyScore: number | null;
+    validationStatus?: MutationValidationStatus;
     childrenCount: number;
     selectionWeight: number;
   }>;
@@ -350,9 +412,17 @@ export interface V1SafetySnapshot {
   selfImproveProof?: SelfImproveProofReport | null;
 }
 
+export type SelfImproveProofVerdict =
+  | 'IMPROVEMENT_DEMONSTRATED'
+  | 'BEHAVIOURALLY_VALIDATED'
+  | 'STRUCTURALLY_VALIDATED'
+  | 'MUTATION_APPLIED'
+  | 'HARNESS_PASSED'
+  | 'REVERTED_REGRESSION';
+
 export interface SelfImproveProofReport {
   timestamp: string;
-  verdict: 'PROVEN_APPLIED' | 'REVERTED_REGRESSION' | 'HARNESS_VERIFIED_NO_MUTATION';
+  verdict: SelfImproveProofVerdict;
   summary: string;
   baseline: {
     integrityPassed: number;
@@ -378,6 +448,7 @@ export interface SelfImproveProofReport {
     differentialRevertTriggered: boolean;
     detail: string;
   };
+  behaviouralBenchmark?: BehaviouralBenchmarkResult;
   cycle: {
     targetFile?: string;
     applied: boolean;

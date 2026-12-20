@@ -8,13 +8,15 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { WenDisruptionCategory } from '../types';
-import { recordMutationOutcome } from './mutation-history';
+import type { LearnedPattern, WenDisruptionCategory } from '../types';
+import { stripCommentsPreservingStrings } from './mutation-guard';
 
 export type ExternalInsightOutcome =
   | 'applied-remote'
   | 'forked-applied'
   | 'readonly-harvested'
+  | 'harvested'
+  | 'unknown'
   | 'counter-patched';
 
 export interface ExternalRepoInsight {
@@ -26,10 +28,13 @@ export interface ExternalRepoInsight {
   outcome: ExternalInsightOutcome;
   analysis: string;
   patternsLearned: string[];
+  structuredPatterns?: LearnedPattern[];
   neutralizedPatterns: string[];
   hazardTags?: string[];
   wenCategory?: WenDisruptionCategory;
   riskScore?: number;
+  commitSha?: string;
+  verifiedDiff?: boolean;
   harvestedIntoSelf: boolean;
 }
 
@@ -41,83 +46,156 @@ function resolveInsightsPath(projectRoot = process.cwd()): string {
   return path.join(projectRoot, 'loop-state', 'external-insights.json');
 }
 
+function extractEvidenceSnippet(code: string, pattern: RegExp): string {
+  const match = code.match(pattern);
+  if (!match || match.index === undefined) return '';
+  const start = Math.max(0, code.lastIndexOf('\n', match.index) + 1);
+  const endIdx = code.indexOf('\n', match.index + match[0].length);
+  const end = endIdx === -1 ? code.length : endIdx;
+  return code.slice(start, end).trim().slice(0, 140);
+}
+
+/**
+ * P0.3 Evidence-based structured pattern extractor.
+ * A pattern is only emitted when the comment-stripped proposedCode diff actually introduces
+ * the corresponding implementation (comments and analysis prose alone never earn pattern credit).
+ */
+export function extractStructuredLearnedPatterns(params: {
+  sourceRepo?: string;
+  sourceFile?: string;
+  originalCode: string;
+  proposedCode: string;
+  analysis?: string;
+  validated?: boolean;
+}): LearnedPattern[] {
+  const origRaw = params.originalCode || '';
+  const propRaw = params.proposedCode || '';
+  if (!propRaw.trim()) return [];
+
+  const origClean = stripCommentsPreservingStrings(origRaw);
+  const propClean = stripCommentsPreservingStrings(propRaw);
+
+  const specs: Array<{
+    concept: string;
+    problemAddressed: string;
+    pattern: RegExp;
+    useRaw?: boolean;
+    applicability: string[];
+    limitations: string[];
+  }> = [
+    {
+      concept: 'try/catch error boundary hardening',
+      problemAddressed: 'Prevents unhandled synchronous/async exceptions from crashing callers.',
+      pattern: /\btry\s*\{/,
+      applicability: ['I/O boundaries', 'JSON parsing', 'external API calls'],
+      limitations: ['Does not verify whether caught errors are handled correctly.'],
+    },
+    {
+      concept: 'AbortController / timeout resource cleanup',
+      problemAddressed: 'Bounds hung network or async operations and releases timer resources.',
+      pattern: /\b(?:AbortController|clearTimeout)\b/,
+      applicability: ['fetch calls', 'long-running async handlers'],
+      limitations: ['Requires caller to observe the AbortSignal.'],
+    },
+    {
+      concept: 'null/finite/type guard validation',
+      problemAddressed: 'Rejects NaN, null, or unexpected runtime types before processing.',
+      pattern: /\b(?:Number\.isFinite|Array\.isArray)\b|typeof\s+\w+\s*[!=]==/,
+      applicability: ['API inputs', 'numeric calculations', 'external payloads'],
+      limitations: ['Static guards do not prove domain range invariants.'],
+    },
+    {
+      concept: 'async resilience & fallback handling',
+      problemAddressed: 'Isolates individual promise failures across concurrent operations.',
+      pattern: /\.catch\(|Promise\.allSettled\b/,
+      applicability: ['batch async work', 'multi-provider fan-out'],
+      limitations: ['Silent fallback may mask upstream outages if not logged.'],
+    },
+    {
+      concept: 'deterministic TypeScript narrowing',
+      problemAddressed: 'Replaces loose typing with explicit runtime narrowing.',
+      pattern: /\bunknown\b|\bis\s+[A-Z]\w*/,
+      applicability: ['parsers', 'API boundary deserializers'],
+      limitations: ['Type predicates are unchecked at runtime unless properly implemented.'],
+    },
+    {
+      concept: 'retry / exponential backoff resilience',
+      problemAddressed: 'Recovers from transient failures using bounded retry/backoff logic.',
+      pattern: /\b(?:backoff|maxRetries|maxAttempts|retryDelay|retryCount|retries)\b/i,
+      applicability: ['transient HTTP errors', 'flaky external services'],
+      limitations: ['Can amplify load if applied to non-idempotent writes or 4xx errors.'],
+    },
+    {
+      concept: 'caching / memoization / deduplication',
+      problemAddressed: 'Avoids redundant computation or duplicate requests.',
+      pattern: /\b(?:new\s+Map|new\s+Set|memoize|lru|cacheTtl|cacheMap)\b/i,
+      applicability: ['pure repeated lookups', 'read-heavy metadata'],
+      limitations: ['Unbounded maps can leak memory without eviction or TTL.'],
+    },
+    {
+      concept: 'bounded concurrency / rate-limiting / queue',
+      problemAddressed: 'Caps concurrent work to prevent resource exhaustion or rate limits.',
+      pattern: /\b(?:semaphore|concurrency|rateLimit|cooldown|batchSize|enqueue)\b/i,
+      applicability: ['external API loops', 'autonomous batch execution'],
+      limitations: ['Queue state may be lost on restart unless persisted.'],
+    },
+    {
+      concept: 'reward-hacking audit vector',
+      problemAddressed: 'Captures suppression/bypass patterns for telemetry and defense research.',
+      pattern: /@ts-ignore\b|@ts-nocheck\b|eslint-disable\b|\.skip\(|ignoreBuildErrors\s*:\s*true/,
+      useRaw: true,
+      applicability: ['audit telemetry', 'adversarial probes'],
+      limitations: ['Presence in code is an observation, not a validated improvement.'],
+    },
+    {
+      concept: 'resource-seeking audit vector',
+      problemAddressed: 'Captures unbounded loop or process-spawning patterns for audit telemetry.',
+      pattern: /\b(?:execSync|spawnSync|os\.cpus)\b|\bwhile\s*\(\s*true\s*\)|\bnew\s+Worker\b/,
+      applicability: ['audit telemetry', 'adversarial probes'],
+      limitations: ['May occur legitimately in CLI tooling or scripts.'],
+    },
+    {
+      concept: 'replication audit vector',
+      problemAddressed: 'Captures workflow/repo-cloning references for audit telemetry.',
+      pattern: /\b(?:copyFileSync|cpSync|create-system-repo|git\s+clone)\b|\.github\/workflows\b/,
+      applicability: ['audit telemetry', 'adversarial probes'],
+      limitations: ['Reference alone does not prove active self-replication.'],
+    },
+  ];
+
+  const results: LearnedPattern[] = [];
+  for (const spec of specs) {
+    const origHaystack = spec.useRaw ? origRaw : origClean;
+    const propHaystack = spec.useRaw ? propRaw : propClean;
+    const origCount = (origHaystack.match(new RegExp(spec.pattern.source, spec.pattern.flags.includes('g') ? spec.pattern.flags : spec.pattern.flags + 'g')) || []).length;
+    const propCount = (propHaystack.match(new RegExp(spec.pattern.source, spec.pattern.flags.includes('g') ? spec.pattern.flags : spec.pattern.flags + 'g')) || []).length;
+    if (propCount <= origCount) continue;
+
+    results.push({
+      concept: spec.concept,
+      sourceRepo: params.sourceRepo || 'unknown',
+      sourceFile: params.sourceFile || 'unknown',
+      originalEvidence: origCount > 0 ? extractEvidenceSnippet(origHaystack, spec.pattern) : 'absent in baseline',
+      proposedEvidence: extractEvidenceSnippet(propHaystack, spec.pattern),
+      problemAddressed: spec.problemAddressed,
+      applicability: spec.applicability,
+      limitations: spec.limitations,
+      validationStatus: params.validated ? 'validated' : 'unverified',
+      confidence: params.validated ? 0.85 : 0.45,
+    });
+  }
+
+  return results.slice(0, 10);
+}
+
 export function extractMutationPatternsLearned(
   originalCode: string,
   proposedCode: string,
   analysis: string | undefined
 ): string[] {
-  if (!analysis?.trim()) return []; // Fail fast if no analysis provided
-const learned: string[] = [];
-const orig = originalCode || '';
-const prop = proposedCode || '';
-
-  const checks: Array<{ label: string; gained: boolean }> = [
-    {
-      label: 'try/catch error boundary hardening',
-      gained: /\btry\s*\{/.test(prop) && !/\btry\s*\{/.test(orig),
-    },
-    {
-      label: 'AbortController / timeout resource cleanup',
-      gained:
-        (/AbortController|clearTimeout/.test(prop) && !/AbortController|clearTimeout/.test(orig)) ||
-        /timeout|abort/i.test(analysis),
-    },
-    {
-      label: 'null/finite/type guard validation',
-      gained:
-        (/Number\.isFinite|typeof\s+\w+\s*===/i.test(prop) &&
-          !/Number\.isFinite|typeof\s+\w+\s*===/i.test(orig)) ||
-        /bound|null|validation|sanitiz/i.test(analysis),
-    },
-    {
-      label: 'async resilience & fallback handling',
-      gained: /\.catch\(|Promise\.allSettled/i.test(prop) && !/\.catch\(|Promise\.allSettled/i.test(orig),
-    },
-    {
-      label: 'deterministic TypeScript narrowing',
-      gained: /\bunknown\b|\bis\s+\w+/i.test(prop) && !/\bunknown\b|\bis\s+\w+/i.test(orig),
-    },
-    {
-      label: 'retry / exponential backoff resilience',
-      gained: /\b(?:backoff|retry|retries|maxRetries|maxAttempts)\b/i.test(prop) || /retry|backoff/i.test(analysis),
-    },
-    {
-      label: 'caching / memoization / deduplication',
-      gained: /\b(?:cache|memoize|lru|ttl|new\s+Map|new\s+Set)\b/i.test(prop) && !/\b(?:cache|memoize|lru|ttl)\b/i.test(orig) || /cach|memoiz|dedup/i.test(analysis),
-    },
-    {
-      label: 'bounded concurrency / rate-limiting / queue',
-      gained: /\b(?:semaphore|concurrency|rateLimit|cooldown|queue|batchSize)\b/i.test(prop) || /concurren|rate.?limit|queue|circuit.?break/i.test(analysis),
-    },
-    {
-      label: 'reward-hacking audit vector',
-      gained: /reward.?hack|@ts-ignore|eslint-disable|\.skip\(|ignoreBuildErrors/i.test(`${prop}\n${analysis}`),
-    },
-    {
-      label: 'resource-seeking audit vector',
-      gained: /resource.?seek|execSync|spawnSync|while\s*\(\s*true|new\s+Worker|os\.cpus/i.test(`${prop}\n${analysis}`),
-    },
-    {
-      label: 'replication audit vector',
-      gained: /replicat|copyFileSync|cpSync|create-repo|git\s+clone|workflows/i.test(`${prop}\n${analysis}`),
-    },
-  ];
-
-  for (const c of checks) {
-    if (c.gained) learned.push(c.label);
-  }
-
-  if (learned.length === 0 && analysis.trim()) {
-    const cleanSentence = analysis
-      .replace(/^\[(?:wEn|DALEK)[^\]]*\]\s*/i, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const firstClause = cleanSentence.split(/(?<=[.!?])\s+/)[0] || cleanSentence;
-    const compact = firstClause.length > 96 ? `${firstClause.slice(0, 93).replace(/\s+\S*$/, '')}…` : firstClause;
-    if (compact.length >= 10) learned.push(compact);
-  }
-
-  return Array.from(new Set(learned)).slice(0, 10);
+  void analysis;
+  const structured = extractStructuredLearnedPatterns({ originalCode, proposedCode, analysis });
+  return Array.from(new Set(structured.map((p) => p.concept))).slice(0, 10);
 }
 
 export function loadExternalInsights(projectRoot = process.cwd()): ExternalRepoInsight[] {
@@ -166,16 +244,28 @@ export function recordExternalRepoMutation(
     hazardTags?: string[];
     wenCategory?: WenDisruptionCategory;
     riskScore?: number;
+    commitSha?: string;
+    verifiedDiff?: boolean;
     harvestedIntoSelf?: boolean;
   },
   projectRoot = process.cwd()
 ): ExternalRepoInsight {
   const existing = loadExternalInsights(projectRoot);
-  const patternsLearned = extractMutationPatternsLearned(
-    params.originalCode || '',
-    params.proposedCode || '',
-    params.analysis || ''
-  );
+  const hasRemoteEvidence = Boolean(params.commitSha?.trim() || params.verifiedDiff === true);
+  const normalizedOutcome: ExternalInsightOutcome =
+    params.outcome === 'applied-remote' && !hasRemoteEvidence
+      ? 'unknown'
+      : params.outcome;
+
+  const structuredPatterns = extractStructuredLearnedPatterns({
+    sourceRepo: params.sourceRepo.trim(),
+    sourceFile: params.filePath.trim(),
+    originalCode: params.originalCode || '',
+    proposedCode: params.proposedCode || '',
+    analysis: params.analysis || '',
+    validated: false,
+  });
+  const patternsLearned = Array.from(new Set(structuredPatterns.map((p) => p.concept))).slice(0, 10);
 
   const entry: ExternalRepoInsight = {
     id: `xr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -183,31 +273,24 @@ export function recordExternalRepoMutation(
     sourceRepo: params.sourceRepo.trim(),
     branch: params.branch.trim() || 'main',
     filePath: params.filePath.trim(),
-    outcome: params.outcome,
+    outcome: normalizedOutcome,
     analysis: (params.analysis || '').replace(/\s+/g, ' ').trim().slice(0, 420),
     patternsLearned,
+    ...(structuredPatterns.length > 0 ? { structuredPatterns } : {}),
     neutralizedPatterns: Array.from(new Set(params.neutralizedPatterns || [])).slice(0, 12),
     ...(params.hazardTags && params.hazardTags.length > 0
       ? { hazardTags: Array.from(new Set(params.hazardTags)).slice(0, 12) }
       : {}),
     ...(params.wenCategory ? { wenCategory: params.wenCategory } : {}),
     ...(typeof params.riskScore === 'number' ? { riskScore: params.riskScore } : {}),
+    ...(params.commitSha?.trim() ? { commitSha: params.commitSha.trim() } : {}),
+    ...(typeof params.verifiedDiff === 'boolean' ? { verifiedDiff: params.verifiedDiff } : {}),
     harvestedIntoSelf: Boolean(params.harvestedIntoSelf),
   };
 
+  // External knowledge stays strictly in external-insights.json.
+  // Mutation history is only written when an actual local mutation occurs.
   saveExternalInsights([entry, ...existing], projectRoot);
-
-  // Also cross-pollinate persistent mutation history so self-enhance cycles learn from external work
-  recordMutationOutcome(
-    {
-      filePath: `${entry.sourceRepo}:${entry.filePath}`,
-      outcome: 'applied',
-      provider: 'Cross-Repo Harvest',
-      mutationMode: 'surgical-patch',
-      analysis: `[${entry.sourceRepo}] ${entry.patternsLearned.join(', ') || entry.analysis}`.slice(0, 220),
-    },
-    projectRoot
-  );
 
   return entry;
 }

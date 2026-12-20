@@ -28,6 +28,7 @@ import {
   recordMutationOutcome,
 } from './mutation-history';
 import { buildEvaluationReportV2 } from './evaluation-report';
+import { evaluateBehaviouralBenchmark } from './behavioural-evaluator';
 import {
   applySurgicalPatches,
   extractPatchTargetWindow,
@@ -320,6 +321,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
   targetOwner?: string;
   targetRepo?: string;
   targetBranch?: string;
+  onBeforeApply?: (filePath: string, originalContent: string) => void;
 }): Promise<SelfEnhanceBatchReport> {
   const projectRoot = options.projectRoot || process.cwd();
   const maxCycles = Math.min(25, Math.max(1, Math.floor(options.cycles ?? 1)));
@@ -952,6 +954,12 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       policy: 'self',
       bypassV1Gate: bypassGateChain,
     });
+    const behaviouralBenchmark = evaluateBehaviouralBenchmark({
+      filePath: relPath,
+      originalCode,
+      proposedCode,
+    });
+    evaluationReport.behaviouralBenchmark = behaviouralBenchmark;
 
     const hasRegression =
       !bypassGateChain &&
@@ -1056,6 +1064,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
     let tscWarning: string | undefined;
 
     if (proposedCode.trim() !== originalCode.trim()) {
+      options.onBeforeApply?.(relPath, originalCode);
       writeAtomic(absPath, proposedCode);
 
       if (shouldVerifyTsc && baselineTsc) {
@@ -1104,6 +1113,18 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
         {
           filePath: relPath,
           outcome: 'applied',
+          applicationStatus: 'applied',
+          validationStatus: behaviouralBenchmark.validationStatus,
+          behaviouralScore:
+            behaviouralBenchmark.testCaseCount > 0
+              ? behaviouralBenchmark.functionalPassRate
+              : null,
+          regressionCount: behaviouralBenchmark.regressionCount,
+          performanceDelta:
+            behaviouralBenchmark.baselineExecutionMs > 0
+              ? Number((behaviouralBenchmark.executionTimeMs - behaviouralBenchmark.baselineExecutionMs).toFixed(4))
+              : null,
+          evaluationConfidence: behaviouralBenchmark.testCaseCount > 0 ? 1 : 0.4,
           provider: activeLlmRes.provider,
           mutationMode,
           patchCount,

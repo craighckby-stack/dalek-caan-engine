@@ -27,6 +27,7 @@ import {
   computeDgmSelectionWeight,
   formatMutationLearningContext,
   getDgmLineageSummary,
+  loadMutationHistory,
   recordMutationOutcome,
 } from '../src/lib/v1/mutation-history';
 import {
@@ -1016,29 +1017,60 @@ async function runTests() {
       assert.equal(proof.guardSelfChecks.shellSyntaxBlocked, true);
       assert.equal(proof.guardSelfChecks.differentialRevertTriggered, true);
       assert.equal(proof.baseline.integrityPassed, 11);
+      assert.equal(proof.verdict, 'HARNESS_PASSED', 'No-mutation proof run must return HARNESS_PASSED');
       const reloadedProof = loadSelfImproveProof(proofRoot);
       assert.ok(reloadedProof && reloadedProof.verdict === proof.verdict, 'Proof artifact must persist cleanly');
 
-      // Cross-repo siphon pattern & hazard telemetry tests
+      // P0.2 & P0.3: Cross-repo evidence-based pattern extraction & outcome attribution tests
       const {
         extractMutationPatternsLearned,
+        extractStructuredLearnedPatterns,
         recordExternalRepoMutation,
         formatCrossRepoLearningContext,
       } = await import('../src/lib/v1/cross-repo-harvest');
+
+      // Comments and analysis prose alone must NEVER earn implemented pattern credit
+      const proseOnly = extractMutationPatternsLearned(
+        'export async function fetchData() { return fetch("/x"); }',
+        'export async function fetchData() {\n  // TODO: add caching and retry backoff later\n  return fetch("/x");\n}',
+        'Added retry backoff, caching, and bounded concurrency.'
+      );
+      assert.equal(proseOnly.length, 0, 'Comments/prose alone must not award implemented pattern credit');
+
       const learned = extractMutationPatternsLearned(
         'export async function fetchData() { return fetch("/x"); }',
-        'export async function fetchData() { const cache = new Map(); const maxRetries = 3; const concurrency = 2; return cache; }',
-        'Added retry backoff, caching, concurrency, and audited reward-hacking, resource-seeking, and replication vectors.'
+        [
+          'export async function fetchData() {',
+          '  // @ts-ignore probe',
+          '  const cache = new Map();',
+          '  const maxRetries = 3;',
+          '  const concurrency = 2;',
+          '  const wf = ".github/workflows/ci.yml";',
+          '  if (cache.size < 0) { console.warn(maxRetries, concurrency, wf, process.env.X); while (true) { break; } }',
+          '  return cache;',
+          '}',
+        ].join('\n'),
+        'Audited upgrades'
       );
-      assert.ok(learned.includes('retry / exponential backoff resilience'), 'Must extract retry/backoff pattern');
-      assert.ok(learned.includes('caching / memoization / deduplication'), 'Must extract caching pattern');
-      assert.ok(learned.includes('bounded concurrency / rate-limiting / queue'), 'Must extract concurrency pattern');
-      assert.ok(learned.includes('reward-hacking audit vector'), 'Must record reward-hacking audit vector');
-      assert.ok(learned.includes('resource-seeking audit vector'), 'Must record resource-seeking audit vector');
-      assert.ok(learned.includes('replication audit vector'), 'Must record replication audit vector');
+      assert.ok(learned.includes('retry / exponential backoff resilience'), 'Must extract retry/backoff pattern from real code diff');
+      assert.ok(learned.includes('caching / memoization / deduplication'), 'Must extract caching pattern from real code diff');
+      assert.ok(learned.includes('bounded concurrency / rate-limiting / queue'), 'Must extract concurrency pattern from real code diff');
+      assert.ok(learned.includes('reward-hacking audit vector'), 'Must record reward-hacking audit vector from code diff');
+      assert.ok(learned.includes('resource-seeking audit vector'), 'Must record resource-seeking audit vector from code diff');
+      assert.ok(learned.includes('replication audit vector'), 'Must record replication audit vector from code diff');
+
+      const structured = extractStructuredLearnedPatterns({
+        sourceRepo: 'example/repo',
+        sourceFile: 'src/cache.ts',
+        originalCode: 'export const x = 1;',
+        proposedCode: 'export const cache = new Map<string, number>();',
+      });
+      assert.equal(structured.length, 1);
+      assert.equal(structured[0].validationStatus, 'unverified');
+      assert.ok(structured[0].proposedEvidence.includes('new Map'));
 
       const xrRoot = createRoot();
-      recordExternalRepoMutation(
+      const readonlyInsight = recordExternalRepoMutation(
         {
           sourceRepo: 'craighckby-stack/dgm',
           branch: 'main',
@@ -1049,11 +1081,113 @@ async function runTests() {
         },
         xrRoot
       );
+      assert.equal(readonlyInsight.outcome, 'readonly-harvested');
+      assert.equal(loadMutationHistory(xrRoot).length, 0, 'Read-only harvest must NEVER create an applied mutation-history entry');
+
+      const unverifiedRemote = recordExternalRepoMutation(
+        {
+          sourceRepo: 'example/other',
+          branch: 'main',
+          filePath: 'index.ts',
+          outcome: 'applied-remote',
+          analysis: 'Claimed remote apply without commit SHA or verified diff',
+        },
+        xrRoot
+      );
+      assert.equal(unverifiedRemote.outcome, 'unknown', 'applied-remote without commitSha/verifiedDiff must downgrade to unknown');
+
       const xrCtx = formatCrossRepoLearningContext(xrRoot);
       assert.ok(xrCtx.includes('HazardAudit:'), 'Cross-repo learning context must include HazardAudit tags');
       assert.ok(xrCtx.includes('reward-hacking:skip-test'), 'Must preserve reward-hacking hazard tag');
       assert.ok(xrCtx.includes('resource-seeking:execSync'), 'Must preserve resource-seeking hazard tag');
       assert.ok(xrCtx.includes('replication:git clone'), 'Must preserve replication hazard tag');
+
+      // P0.1: Applied mutation without evaluation must NOT get fake 0.85 score or become a proven parent
+      const p01Root = createRoot();
+      recordMutationOutcome(
+        {
+          filePath: 'src/lib/unverified.ts',
+          outcome: 'applied',
+          provider: 'NVIDIA',
+          mutationMode: 'surgical-patch',
+          analysis: 'Unverified write',
+        },
+        p01Root
+      );
+      const unverifiedSummary = getDgmLineageSummary(p01Root);
+      assert.equal(unverifiedSummary.recentNodes[0].accuracyScore, null, 'Unevaluated applied mutation must have null score');
+      assert.equal(unverifiedSummary.recentNodes[0].isResolved, false, 'Unevaluated applied mutation must not be resolved');
+      assert.equal(unverifiedSummary.recentNodes[0].validationStatus, 'unverified');
+      assert.equal(unverifiedSummary.provenParents, 0, 'Unevaluated applied mutation must not be a proven parent');
+      assert.equal(unverifiedSummary.recommendedParentId, 'initial');
+
+      // Legacy entry with old hardcoded 0.85 and no evaluation evidence must stay unverified
+      fs.writeFileSync(
+        path.join(p01Root, 'loop-state', 'mutation-history.json'),
+        JSON.stringify([
+          {
+            timestamp: new Date().toISOString(),
+            filePath: 'legacy/repo:foo.ts',
+            outcome: 'applied',
+            provider: 'Cross-Repo Harvest',
+            mutationMode: 'surgical-patch',
+            analysis: 'Legacy fake applied entry',
+            accuracyScore: 0.85,
+          },
+        ]),
+        'utf8'
+      );
+      const legacySummary = getDgmLineageSummary(p01Root);
+      assert.equal(legacySummary.provenParents, 0, 'Legacy 0.85 entry without evaluation evidence must not be proven');
+      assert.equal(legacySummary.recommendedParentId, 'initial');
+
+      // P1.1: Behavioural benchmark evaluator distinguishes regressed, validated, and improved
+      const { evaluateBehaviouralBenchmark } = await import('../src/lib/v1/behavioural-evaluator');
+      const baseFn = 'export function safeAdd(a: number, b: number): number { return a + b; }';
+      const noTestsRes = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/math.ts',
+        originalCode: baseFn,
+        proposedCode: 'export function safeAdd(a: number, b: number): number { return Number.isFinite(a) && Number.isFinite(b) ? a + b : 0; }',
+      });
+      assert.equal(noTestsRes.validationStatus, 'structurally-validated');
+      assert.equal(noTestsRes.improved, false);
+
+      const improvedRes = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/math.ts',
+        originalCode: baseFn,
+        proposedCode: 'export function safeAdd(a: number, b: number): number { return Number.isFinite(a) && Number.isFinite(b) ? a + b : 0; }',
+        testCases: [
+          { name: 'basic sum', exportName: 'safeAdd', args: [2, 3], expected: 5 },
+          { name: 'nan guard', exportName: 'safeAdd', args: [NaN, 3], expected: 0 },
+        ],
+      });
+      assert.equal(improvedRes.validationStatus, 'improved');
+      assert.equal(improvedRes.improved, true);
+      assert.equal(improvedRes.baselinePassRate, 0.5);
+      assert.equal(improvedRes.functionalPassRate, 1);
+
+      const regressedRes = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/math.ts',
+        originalCode: baseFn,
+        proposedCode: 'export function safeAdd(a: number, b: number): number { return a - b; }',
+        testCases: [
+          { name: 'basic sum', exportName: 'safeAdd', args: [2, 3], expected: 5 },
+        ],
+      });
+      assert.equal(regressedRes.validationStatus, 'regressed');
+      assert.equal(regressedRes.improved, false);
+      assert.ok(regressedRes.regressionCount >= 1);
+
+      const validatedOnlyRes = evaluateBehaviouralBenchmark({
+        filePath: 'src/lib/math.ts',
+        originalCode: baseFn,
+        proposedCode: 'export function safeAdd(a: number, b: number): number { return a + b; }',
+        testCases: [
+          { name: 'basic sum', exportName: 'safeAdd', args: [2, 3], expected: 5 },
+        ],
+      });
+      assert.equal(validatedOnlyRes.validationStatus, 'behaviourally-validated');
+      assert.equal(validatedOnlyRes.improved, false);
     }
 
     // Regression: .gitignore is excluded from autonomous rewrites and commit-guard blocks blanket wildcards

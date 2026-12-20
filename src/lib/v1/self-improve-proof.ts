@@ -207,11 +207,11 @@ export async function runSelfImprovementProof(options: {
   const guardSelfChecks = runDeterministicGuardChecks();
 
   let targetFile: string | undefined = options.targetFile || selectProofCodeTarget(projectRoot);
-  let preContent: string | null = null;
+  const preSnapshots = new Map<string, string>();
   if (targetFile) {
     const abs = path.resolve(/*turbopackIgnore: true*/ projectRoot, targetFile);
     if (abs.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ abs)) {
-      preContent = fs.readFileSync(/*turbopackIgnore: true*/ abs, 'utf8');
+      preSnapshots.set(targetFile, fs.readFileSync(/*turbopackIgnore: true*/ abs, 'utf8'));
     }
   }
 
@@ -220,7 +220,7 @@ export async function runSelfImprovementProof(options: {
   let provider = 'None';
   let mutationMode: 'full-rewrite' | 'surgical-patch' | undefined;
   let analysis = '';
-  let beforeSha256 = preContent ? sha256(preContent) : '';
+  let beforeSha256 = targetFile && preSnapshots.has(targetFile) ? sha256(preSnapshots.get(targetFile)!) : '';
   let afterSha256 = beforeSha256;
   let llmAvailable = false;
   let passToPass = 0;
@@ -229,6 +229,7 @@ export async function runSelfImprovementProof(options: {
   let nodeScore = 0;
   let isResolved = false;
   let cycleNote = '';
+  let behaviouralBenchmark: SelfImproveProofReport['behaviouralBenchmark'];
 
   if (!options.skipLiveApply) {
     const batch = await runAutonomousSelfEnhanceBatch({
@@ -239,6 +240,9 @@ export async function runSelfImprovementProof(options: {
       apiKeys: options.apiKeys,
       hallucinationLevel: options.hallucinationLevel,
       projectRoot,
+      onBeforeApply: (relPath, originalContent) => {
+        preSnapshots.set(relPath, originalContent);
+      },
     });
     llmAvailable = Boolean(batch.llmAvailable);
     const first = batch.results[0];
@@ -250,12 +254,17 @@ export async function runSelfImprovementProof(options: {
       applied = first.applied;
       cycleNote = first.error || first.skippedReason || '';
 
+      if (preSnapshots.has(first.filePath)) {
+        beforeSha256 = sha256(preSnapshots.get(first.filePath)!);
+      }
+
       if (first.evaluationReport) {
         passToPass = first.evaluationReport.regressionSummary.passToPass;
         failToPass = first.evaluationReport.regressionSummary.failToPass;
         regressions = first.evaluationReport.regressionSummary.regressions;
         nodeScore = first.evaluationReport.nodeScore;
         isResolved = first.evaluationReport.isResolved;
+        behaviouralBenchmark = first.evaluationReport.behaviouralBenchmark;
       }
 
       const absTarget = path.resolve(/*turbopackIgnore: true*/ projectRoot, first.filePath);
@@ -281,37 +290,58 @@ export async function runSelfImprovementProof(options: {
   const tscErrorDelta =
     tscBeforeErrors >= 0 && tscAfterErrors >= 0 ? tscAfterErrors - tscBeforeErrors : 0;
 
-  // Atomic safety rollback if post-check detected any regression on disk
-  if (applied && targetFile && preContent !== null && (tscErrorDelta > 0 || !tscAfter.available || !integrityAfter.ok)) {
+  // Atomic safety rollback against the exact snapshot of the ACTUAL mutated file
+  const exactPreContent = targetFile ? preSnapshots.get(targetFile) ?? null : null;
+  if (applied && targetFile && exactPreContent !== null && (tscErrorDelta > 0 || !tscAfter.available || !integrityAfter.ok)) {
     const absTarget = path.resolve(/*turbopackIgnore: true*/ projectRoot, targetFile);
     if (absTarget.startsWith(path.resolve(/*turbopackIgnore: true*/ projectRoot) + path.sep)) {
       const tmpPath = `${absTarget}.revert.${process.pid}.${Date.now()}`;
-      fs.writeFileSync(tmpPath, preContent, 'utf8');
+      fs.writeFileSync(tmpPath, exactPreContent, 'utf8');
       fs.renameSync(tmpPath, absTarget);
       afterSha256 = beforeSha256;
       applied = false;
       revertedOnPostVerify = true;
-      cycleNote = 'Auto-reverted after post-mutation whole-project verification detected regression.';
+      cycleNote = 'Auto-reverted exact target snapshot after post-mutation whole-project verification detected regression.';
     }
   }
 
+  const structurallyOk =
+    applied &&
+    tscAfter.available &&
+    tscErrorDelta <= 0 &&
+    regressions === 0 &&
+    integrityAfter.ok &&
+    guardSelfChecks.passed;
+  const hasBehaviouralTests = Boolean(behaviouralBenchmark && behaviouralBenchmark.testCaseCount > 0);
+  const behaviourallyOk = Boolean(hasBehaviouralTests && behaviouralBenchmark!.regressionCount === 0);
+  const improvementDemonstrated = Boolean(
+    structurallyOk && behaviourallyOk && behaviouralBenchmark!.improved
+  );
+
   const verdict: SelfImproveProofReport['verdict'] = revertedOnPostVerify
     ? 'REVERTED_REGRESSION'
-    : applied &&
-        tscAfter.available &&
-        tscErrorDelta <= 0 &&
-        regressions === 0 &&
-        integrityAfter.ok &&
-        guardSelfChecks.passed
-      ? 'PROVEN_APPLIED'
-      : 'HARNESS_VERIFIED_NO_MUTATION';
+    : !applied
+      ? 'HARNESS_PASSED'
+      : improvementDemonstrated
+        ? 'IMPROVEMENT_DEMONSTRATED'
+        : structurallyOk && behaviourallyOk
+          ? 'BEHAVIOURALLY_VALIDATED'
+          : structurallyOk
+            ? 'STRUCTURALLY_VALIDATED'
+            : 'MUTATION_APPLIED';
 
   const summary =
-    verdict === 'PROVEN_APPLIED'
-      ? `Proven self-improvement on ${targetFile} via ${provider}: tsc errors ${tscBeforeErrors} -> ${tscAfterErrors} (delta ${tscErrorDelta}), report_v2 P2P=${passToPass} F2P=${failToPass} REG=${regressions}, integrity ${integrityAfter.passed}/${integrityAfter.total}.`
-      : verdict === 'REVERTED_REGRESSION'
-        ? `Post-verify caught regression on ${targetFile} and atomically reverted disk state.`
-        : `Safety, truncation, syntax & rollback harness verified (${integrityAfter.passed}/${integrityAfter.total} integrity, tsc errors=${tscAfterErrors}, ${guardSelfChecks.detail}); no live disk diff applied${cycleNote ? ` (${cycleNote})` : ''}.`;
+    verdict === 'IMPROVEMENT_DEMONSTRATED'
+      ? `Demonstrated improvement on ${targetFile} via ${provider}: tsc ${tscBeforeErrors} -> ${tscAfterErrors} (delta ${tscErrorDelta}), behavioural ${Math.round((behaviouralBenchmark?.baselinePassRate ?? 0) * 100)}% -> ${Math.round((behaviouralBenchmark?.functionalPassRate ?? 0) * 100)}%, integrity ${integrityAfter.passed}/${integrityAfter.total}.`
+      : verdict === 'BEHAVIOURALLY_VALIDATED'
+        ? `Behaviourally validated on ${targetFile} via ${provider}: 0 regressions across ${behaviouralBenchmark?.testCaseCount ?? 0} functional test(s), no measurable gain over baseline.`
+        : verdict === 'STRUCTURALLY_VALIDATED'
+          ? `Structurally validated on ${targetFile} via ${provider}: tsc ${tscBeforeErrors} -> ${tscAfterErrors} (delta ${tscErrorDelta}), P2P=${passToPass} F2P=${failToPass} REG=${regressions}, integrity ${integrityAfter.passed}/${integrityAfter.total}. No functional benchmark ran, so improvement is not yet demonstrated.`
+          : verdict === 'MUTATION_APPLIED'
+            ? `Mutation applied to ${targetFile} via ${provider}, but full structural/behavioural validation did not complete.`
+            : verdict === 'REVERTED_REGRESSION'
+              ? `Post-verify caught regression on ${targetFile} and atomically reverted the exact pre-mutation snapshot.`
+              : `Safety, truncation, syntax & rollback harness passed (${integrityAfter.passed}/${integrityAfter.total} integrity, tsc errors=${tscAfterErrors}, ${guardSelfChecks.detail}); no live disk diff applied${cycleNote ? ` (${cycleNote})` : ''}.`;
 
   const report: SelfImproveProofReport = {
     timestamp,
@@ -333,6 +363,7 @@ export async function runSelfImprovementProof(options: {
       tscErrorDelta,
     },
     guardSelfChecks,
+    ...(behaviouralBenchmark ? { behaviouralBenchmark } : {}),
     cycle: {
       targetFile,
       applied,

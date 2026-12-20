@@ -99,15 +99,27 @@ export async function POST(req: NextRequest) {
       const neutralized = Array.isArray(cpObj?.neutralizedPatterns)
         ? cpObj.neutralizedPatterns.filter((x): x is string => typeof x === 'string')
         : [];
+      const commitSha = typeof (body as Record<string, unknown>).commitSha === 'string'
+        ? ((body as Record<string, unknown>).commitSha as string).trim()
+        : undefined;
+      const verifiedDiff = (body as Record<string, unknown>).verifiedDiff === true;
+      const hasRemoteEvidence = Boolean(commitSha || verifiedDiff);
       const resolvedOutcome: ExternalInsightOutcome =
-        outcome === 'applied-remote' ||
-        outcome === 'forked-applied' ||
-        outcome === 'readonly-harvested' ||
-        outcome === 'counter-patched'
-          ? outcome
-          : neutralized.length > 0
-            ? 'counter-patched'
-            : 'applied-remote';
+        outcome === 'applied-remote'
+          ? hasRemoteEvidence
+            ? 'applied-remote'
+            : 'unknown'
+          : outcome === 'forked-applied' ||
+              outcome === 'readonly-harvested' ||
+              outcome === 'harvested' ||
+              outcome === 'unknown' ||
+              outcome === 'counter-patched'
+            ? outcome
+            : neutralized.length > 0
+              ? 'counter-patched'
+              : hasRemoteEvidence
+                ? 'applied-remote'
+                : 'readonly-harvested';
 
       const origStr = typeof originalCode === 'string' ? originalCode : '';
       const propStr = typeof proposedCode === 'string' ? proposedCode : '';
@@ -130,7 +142,7 @@ export async function POST(req: NextRequest) {
           branch: typeof branch === 'string' ? branch : 'main',
           filePath: filePath.trim(),
           outcome: resolvedOutcome,
-          analysis: typeof analysis === 'string' ? analysis : 'Cross-repo mutation recorded.',
+          analysis: typeof analysis === 'string' ? analysis : 'Cross-repo insight recorded.',
           originalCode: origStr,
           proposedCode: propStr,
           neutralizedPatterns: neutralized,
@@ -142,6 +154,8 @@ export async function POST(req: NextRequest) {
               ? wenCategory
               : undefined,
           riskScore: typeof riskScore === 'number' ? riskScore : undefined,
+          commitSha,
+          verifiedDiff,
         },
         projectRoot
       );

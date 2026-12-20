@@ -198,7 +198,13 @@ export default function V1SafetyPanel({
       } else {
         const msg = data.message || data.proof?.summary || 'Self-improvement proof completed.';
         setLastReportMsg(msg);
-        onLog?.(data.proof?.verdict === 'PROVEN_APPLIED' ? 'APPROVE' : 'SYSTEM', `Self-Improve Proof: ${msg}`);
+        onLog?.(
+          data.proof?.verdict === 'IMPROVEMENT_DEMONSTRATED' ||
+            data.proof?.verdict === 'BEHAVIOURALLY_VALIDATED'
+            ? 'APPROVE'
+            : 'SYSTEM',
+          `Self-Improve Proof: ${msg}`
+        );
       }
     } catch {
       setLastReportMsg('Self-improvement proof request failed.');
@@ -752,7 +758,7 @@ export default function V1SafetyPanel({
               </div>
               <div className="flex items-center justify-between gap-2 text-[8px] font-mono text-gray-400 tabular-nums">
                 <span className="truncate" title={`Recommended parent node (${snapshot.dgmLineage.recommendedParentId})`}>
-                  Parent: {snapshot.dgmLineage.recommendedParentId}
+                  Parent: {snapshot.dgmLineage.recommendedParentId} ({snapshot.dgmLineage.provenParents ?? 0} proven)
                 </span>
                 <span className="shrink-0">
                   Mean Score: {(snapshot.dgmLineage.meanScore * 100).toFixed(0)}%
@@ -769,18 +775,16 @@ export default function V1SafetyPanel({
                   className="font-bold tabular-nums"
                   style={{
                     color:
-                      snapshot.selfImproveProof.verdict === 'PROVEN_APPLIED'
+                      snapshot.selfImproveProof.verdict === 'IMPROVEMENT_DEMONSTRATED'
                         ? COLORS.green
-                        : snapshot.selfImproveProof.verdict === 'REVERTED_REGRESSION'
-                          ? COLORS.dalekRed
-                          : COLORS.gold,
+                        : snapshot.selfImproveProof.verdict === 'BEHAVIOURALLY_VALIDATED'
+                          ? COLORS.cyan
+                          : snapshot.selfImproveProof.verdict === 'REVERTED_REGRESSION'
+                            ? COLORS.dalekRed
+                            : COLORS.gold,
                   }}
                 >
-                  {snapshot.selfImproveProof.verdict === 'PROVEN_APPLIED'
-                    ? 'PROVEN ON DISK'
-                    : snapshot.selfImproveProof.verdict === 'REVERTED_REGRESSION'
-                      ? 'REVERTED REGRESSION'
-                      : 'HARNESS VERIFIED'}
+                  {snapshot.selfImproveProof.verdict.replaceAll('_', ' ')}
                 </span>
               </div>
               <div className="text-[8px] font-mono text-gray-400 tabular-nums">

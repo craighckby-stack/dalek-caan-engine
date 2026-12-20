@@ -36,6 +36,7 @@ export interface MutationHistoryEntry {
   outcome: MutationOutcomeStatus;
   provider: string;
   mutationMode: 'full-rewrite' | 'surgical-patch';
+  proposalMode?: string;
   analysis: string;
   reason?: string;
   patchCount?: number;
@@ -51,6 +52,50 @@ export interface MutationHistoryEntry {
   evaluationConfidence?: number;
   experimentId?: string;
   evaluationReport?: DgmEvaluationReport;
+}
+
+export interface ProposalModeStats {
+  attempts: number;
+  applied: number;
+  failed: number;
+  improved: number;
+  successRate: number;
+}
+
+/** Aggregates per-proposal-mode mutation outcomes so mode selection can track measured effectiveness. */
+export function computeProposalModeStats(
+  entries: MutationHistoryEntry[]
+): Record<string, ProposalModeStats> {
+  const stats: Record<string, ProposalModeStats> = {};
+  for (const entry of entries) {
+    const mode = entry.proposalMode?.trim();
+    if (!mode) continue;
+    if (!stats[mode]) {
+      stats[mode] = { attempts: 0, applied: 0, failed: 0, improved: 0, successRate: 0 };
+    }
+    const bucket = stats[mode];
+    bucket.attempts += 1;
+    if (entry.outcome === 'applied' || entry.outcome === 'validated' || entry.outcome === 'improved') {
+      bucket.applied += 1;
+    }
+    if (entry.validationStatus === 'improved' || entry.outcome === 'improved') {
+      bucket.improved += 1;
+    }
+    if (
+      entry.outcome === 'patch-failed' ||
+      entry.outcome === 'tsc-failed' ||
+      entry.outcome === 'gate-blocked' ||
+      entry.outcome === 'rejected' ||
+      entry.outcome === 'regressed'
+    ) {
+      bucket.failed += 1;
+    }
+  }
+  for (const bucket of Object.values(stats)) {
+    bucket.successRate =
+      bucket.attempts > 0 ? Number((bucket.applied / bucket.attempts).toFixed(4)) : 0;
+  }
+  return stats;
 }
 
 const MAX_HISTORY_ENTRIES = 120;
@@ -410,6 +455,7 @@ export function recordMutationOutcome(
     outcome: entry.outcome,
     provider: entry.provider,
     mutationMode: entry.mutationMode,
+    ...(entry.proposalMode?.trim() ? { proposalMode: entry.proposalMode.trim() } : {}),
     analysis: (entry.analysis || '').slice(0, 220),
     nodeId,
     parentId: resolvedParentId,

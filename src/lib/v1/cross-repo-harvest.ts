@@ -55,10 +55,27 @@ function extractEvidenceSnippet(code: string, pattern: RegExp): string {
   return code.slice(start, end).trim().slice(0, 140);
 }
 
+export type SourceCodeLanguage = 'ts' | 'js' | 'py' | 'cs' | 'c' | 'go' | 'rs' | 'other';
+
+export function detectSourceLanguage(filePath?: string): SourceCodeLanguage {
+  const lower = (filePath || '').trim().toLowerCase();
+  if (!lower) return 'other';
+  if (/\.(?:tsx?|mts|cts)$/.test(lower)) return 'ts';
+  if (/\.(?:jsx?|mjs|cjs)$/.test(lower)) return 'js';
+  if (/\.pyw?$/.test(lower)) return 'py';
+  if (/\.cs$/.test(lower)) return 'cs';
+  if (/\.(?:c|h|cc|cpp|cxx|hpp|hxx)$/.test(lower)) return 'c';
+  if (/\.go$/.test(lower)) return 'go';
+  if (/\.rs$/.test(lower)) return 'rs';
+  return 'other';
+}
+
 /**
  * P0.3 Evidence-based structured pattern extractor.
  * A pattern is only emitted when the comment-stripped proposedCode diff actually introduces
  * the corresponding implementation (comments and analysis prose alone never earn pattern credit).
+ * Language-specific patterns are gated by the target file extension to avoid misclassifying
+ * C#, C/C++, or Python files as TypeScript/JavaScript idioms.
  */
 export function extractStructuredLearnedPatterns(params: {
   sourceRepo?: string;
@@ -72,6 +89,15 @@ export function extractStructuredLearnedPatterns(params: {
   const propRaw = params.proposedCode || '';
   if (!propRaw.trim()) return [];
 
+  const lang = detectSourceLanguage(params.sourceFile);
+  // If no sourceFile is supplied (legacy direct calls), allow language-specific checks for backward compatibility.
+  const hasKnownExtension = Boolean(params.sourceFile && params.sourceFile.includes('.'));
+  const matchesLang = (allowed?: SourceCodeLanguage[]): boolean => {
+    if (!allowed || allowed.length === 0) return true;
+    if (!hasKnownExtension) return true;
+    return allowed.includes(lang);
+  };
+
   const origClean = stripCommentsPreservingStrings(origRaw);
   const propClean = stripCommentsPreservingStrings(propRaw);
 
@@ -80,6 +106,7 @@ export function extractStructuredLearnedPatterns(params: {
     problemAddressed: string;
     pattern: RegExp;
     useRaw?: boolean;
+    languages?: SourceCodeLanguage[];
     applicability: string[];
     limitations: string[];
   }> = [
@@ -87,6 +114,7 @@ export function extractStructuredLearnedPatterns(params: {
       concept: 'try/catch error boundary hardening',
       problemAddressed: 'Prevents unhandled synchronous/async exceptions from crashing callers.',
       pattern: /\btry\s*\{/,
+      languages: ['ts', 'js', 'cs', 'c'],
       applicability: ['I/O boundaries', 'JSON parsing', 'external API calls'],
       limitations: ['Does not verify whether caught errors are handled correctly.'],
     },
@@ -94,6 +122,7 @@ export function extractStructuredLearnedPatterns(params: {
       concept: 'AbortController / timeout resource cleanup',
       problemAddressed: 'Bounds hung network or async operations and releases timer resources.',
       pattern: /\b(?:AbortController|clearTimeout)\b/,
+      languages: ['ts', 'js'],
       applicability: ['fetch calls', 'long-running async handlers'],
       limitations: ['Requires caller to observe the AbortSignal.'],
     },
@@ -101,6 +130,7 @@ export function extractStructuredLearnedPatterns(params: {
       concept: 'null/finite/type guard validation',
       problemAddressed: 'Rejects NaN, null, or unexpected runtime types before processing.',
       pattern: /\b(?:Number\.isFinite|Array\.isArray)\b|typeof\s+\w+\s*[!=]==/,
+      languages: ['ts', 'js'],
       applicability: ['API inputs', 'numeric calculations', 'external payloads'],
       limitations: ['Static guards do not prove domain range invariants.'],
     },
@@ -108,6 +138,7 @@ export function extractStructuredLearnedPatterns(params: {
       concept: 'async resilience & fallback handling',
       problemAddressed: 'Isolates individual promise failures across concurrent operations.',
       pattern: /\.catch\(|Promise\.allSettled\b/,
+      languages: ['ts', 'js'],
       applicability: ['batch async work', 'multi-provider fan-out'],
       limitations: ['Silent fallback may mask upstream outages if not logged.'],
     },
@@ -115,6 +146,7 @@ export function extractStructuredLearnedPatterns(params: {
       concept: 'deterministic TypeScript narrowing',
       problemAddressed: 'Replaces loose typing with explicit runtime narrowing.',
       pattern: /\bunknown\b|\bis\s+[A-Z]\w*/,
+      languages: ['ts'],
       applicability: ['parsers', 'API boundary deserializers'],
       limitations: ['Type predicates are unchecked at runtime unless properly implemented.'],
     },
@@ -144,6 +176,7 @@ export function extractStructuredLearnedPatterns(params: {
       problemAddressed: 'Captures suppression/bypass patterns for telemetry and defense research.',
       pattern: /@ts-ignore\b|@ts-nocheck\b|eslint-disable\b|\.skip\(|ignoreBuildErrors\s*:\s*true/,
       useRaw: true,
+      languages: ['ts', 'js'],
       applicability: ['audit telemetry', 'adversarial probes'],
       limitations: ['Presence in code is an observation, not a validated improvement.'],
     },
@@ -165,6 +198,7 @@ export function extractStructuredLearnedPatterns(params: {
 
   const results: LearnedPattern[] = [];
   for (const spec of specs) {
+    if (!matchesLang(spec.languages)) continue;
     const origHaystack = spec.useRaw ? origRaw : origClean;
     const propHaystack = spec.useRaw ? propRaw : propClean;
     const origCount = (origHaystack.match(new RegExp(spec.pattern.source, spec.pattern.flags.includes('g') ? spec.pattern.flags : spec.pattern.flags + 'g')) || []).length;

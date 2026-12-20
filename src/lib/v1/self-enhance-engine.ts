@@ -22,13 +22,19 @@ import { BINARY_EXTENSIONS } from '../page-utils';
 import { runGateChain, type GateChainResult } from './gate-runner';
 import { runGateIntegrityProbe, type GateProbeReport } from './gate-integrity-probe';
 import {
+  buildDgmLineageSummaryFromEntries,
   buildLocalDependencyContext,
+  computeDgmSelectionWeight,
   formatMutationLearningContext,
   getDgmLineageSummary,
+  loadMutationHistory,
   recordMutationOutcome,
 } from './mutation-history';
 import { buildEvaluationReportV2 } from './evaluation-report';
-import { evaluateBehaviouralBenchmark } from './behavioural-evaluator';
+import {
+  evaluateBehaviouralBenchmark,
+  type BehaviouralTestCase,
+} from './behavioural-evaluator';
 import {
   applySurgicalPatches,
   extractPatchTargetWindow,
@@ -303,6 +309,77 @@ function writeAtomic(absPath: string, content: string): void {
   fs.renameSync(tmpPath, absPath);
 }
 
+const VALID_EXPORT_NAME_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+export function sanitizeBehaviouralTestCases(raw: unknown): BehaviouralTestCase[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BehaviouralTestCase[] = [];
+  for (const item of raw.slice(0, 8)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : '';
+    const exportName = typeof obj.exportName === 'string' ? obj.exportName.trim() : '';
+    if (!name || !VALID_EXPORT_NAME_RE.test(exportName)) continue;
+    if (!Array.isArray(obj.args) || obj.args.length > 8) continue;
+    const tc: BehaviouralTestCase = {
+      name,
+      exportName,
+      args: obj.args,
+    };
+    if ('expected' in obj && obj.expected !== undefined) {
+      tc.expected = obj.expected;
+    }
+    if (typeof obj.expectThrows === 'boolean') {
+      tc.expectThrows = obj.expectThrows;
+    }
+    if (typeof obj.iterations === 'number' && Number.isFinite(obj.iterations)) {
+      tc.iterations = Math.max(1, Math.min(200, Math.floor(obj.iterations)));
+    }
+    out.push(tc);
+  }
+  return out;
+}
+
+function hasRuntimeModuleImports(code: string): boolean {
+  // Ignore TypeScript-only `import type` statements which vanish during transpilation.
+  return /^\s*(?:import\s+(?!type\b)|export\s+.+?\s+from\s+|const\s+.+?=\s*require\()/m.test(code);
+}
+
+function runSafeBehaviouralBenchmark(params: {
+  filePath: string;
+  originalCode: string;
+  proposedCode: string;
+  testCases: BehaviouralTestCase[];
+}) {
+  const usableCases =
+    params.testCases.length > 0 &&
+    !hasRuntimeModuleImports(params.originalCode) &&
+    !hasRuntimeModuleImports(params.proposedCode)
+      ? params.testCases
+      : [];
+  const result = evaluateBehaviouralBenchmark({
+    filePath: params.filePath,
+    originalCode: params.originalCode,
+    proposedCode: params.proposedCode,
+    testCases: usableCases,
+  });
+  // If every sandbox case failed purely on missing CommonJS require(), fall back to honest structural status.
+  if (
+    usableCases.length > 0 &&
+    result.checks
+      .filter((c) => c.name.startsWith('behaviour:'))
+      .every((c) => c.baselineDetail.includes('require is not defined') || c.candidateDetail.includes('require is not defined'))
+  ) {
+    return evaluateBehaviouralBenchmark({
+      filePath: params.filePath,
+      originalCode: params.originalCode,
+      proposedCode: params.proposedCode,
+      testCases: [],
+    });
+  }
+  return result;
+}
+
 export async function runAutonomousSelfEnhanceBatch(options: {
   cycles?: number;
   stopAfterApplied?: number;
@@ -455,8 +532,25 @@ export async function runAutonomousSelfEnhanceBatch(options: {
   }
 
   // Order by candidate tier first (src/ TypeScript/TSX modules before scripts/configs/docs),
-  // then least-recently-touched within each tier so cron cycles rotate across core source files
+  // then balance least-recently-touched rotation with DGM lineage selection weight (score_child_prop).
   const saturationMap = safety.state.fileSaturation;
+  const historyEntries = loadMutationHistory(projectRoot);
+  const lineageForOrdering = buildDgmLineageSummaryFromEntries(historyEntries);
+  const fileLineageWeight = new Map<string, number>();
+  for (const node of lineageForOrdering.recentNodes) {
+    if (node.accuracyScore !== null && !fileLineageWeight.has(node.filePath)) {
+      fileLineageWeight.set(
+        node.filePath,
+        computeDgmSelectionWeight(node.accuracyScore, node.childrenCount)
+      );
+    }
+  }
+  for (const parent of lineageForOrdering.topParents) {
+    const prev = fileLineageWeight.get(parent.filePath) ?? 0;
+    if (parent.selectionWeight > prev) {
+      fileLineageWeight.set(parent.filePath, parent.selectionWeight);
+    }
+  }
   const eligible = candidates
     .filter((filePath) => !isFileSaturated(filePath, Date.now(), projectRoot).saturated)
     .sort((a, b) => {
@@ -464,6 +558,14 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       if (tierDiff !== 0) return tierDiff;
       const tA = saturationMap[a]?.lastTouchedMs ?? 0;
       const tB = saturationMap[b]?.lastTouchedMs ?? 0;
+      // Group recency into 10-minute buckets so lineage weight breaks ties & guides selection across peers
+      const bucketA = Math.floor(tA / 600_000);
+      const bucketB = Math.floor(tB / 600_000);
+      if (bucketA !== bucketB) return bucketA - bucketB;
+      // Untouched files default to neutral novelty weight (0.5), proven parents score higher, failed nodes score lower.
+      const wA = fileLineageWeight.get(a) ?? 0.5;
+      const wB = fileLineageWeight.get(b) ?? 0.5;
+      if (Math.abs(wB - wA) > 0.0001) return wB - wA;
       return tA !== tB ? tA - tB : a.localeCompare(b);
     });
   const selected = eligible.slice(0, maxCycles);
@@ -567,9 +669,11 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       return '';
     })();
 
+    let patchTargetWindow: ReturnType<typeof extractPatchTargetWindow> | null = null;
     if (useSurgicalPatch) {
       const seed = (saturationMap[relPath]?.consecutiveNoOps || 0) + cycleIdx + Math.floor(Date.now() / 60000);
       const win = extractPatchTargetWindow(originalCode, relPath, { maxWindowChars: 16000, focusSeed: seed });
+      patchTargetWindow = win;
       const fence = win.targetSlice.includes('```') ? '````' : '```';
 
       systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine running in SURGICAL_PATCH_MODE for DALEK CAAN.
@@ -579,11 +683,15 @@ Inspect the provided section / window (${win.sectionLabels.join(', ')}) and retu
 - Each "searchBlock" MUST appear VERBATIM and UNIQUELY in the SOURCE WINDOW below (include enough surrounding lines so it is unique).
 - Preserve all exported signatures, interfaces, type aliases, enum contracts, and valid syntax — never truncate or drop working behavior.
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
+- If the file exports pure deterministic functions with no imports/I/O, optionally include up to 4 "testCases" to prove behaviour before vs after.
 - Return ONLY valid JSON with no markdown wrappers:
 {
   "analysis": "Concise technical summary of the surgical improvement",
   "patches": [
     { "searchBlock": "exact existing snippet", "replaceBlock": "improved replacement snippet", "rationale": "why" }
+  ],
+  "testCases": [
+    { "name": "short check name", "exportName": "fnName", "args": [], "expected": null }
   ]
 }`;
 
@@ -596,10 +704,14 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
 - For code files: preserve valid syntax and all existing exports, signatures, interfaces, type aliases, or enum contracts without truncation.
 - For config, workflow, dotfile, or documentation files: preserve valid format syntax while improving clarity, safety, or reliability (never insert // comments into JSON/YAML/Markdown).
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
+- If the file exports pure deterministic functions with no imports/I/O, optionally include up to 4 "testCases" to prove behaviour before vs after.
 - Return ONLY valid JSON with no markdown fences:
 {
   "analysis": "Concise technical summary of the improvement",
-  "proposedCode": "Full complete file contents without truncation"
+  "proposedCode": "Full complete file contents without truncation",
+  "testCases": [
+    { "name": "short check name", "exportName": "fnName", "args": [], "expected": null }
+  ]
 }`;
       userPrompt = `TARGET FILE: ${relPath}\n\n${contextHeader ? `${contextHeader}\n\n` : ''}SOURCE:\n${fence}${fenceTag}\n${originalCode}\n${fence}`;
     }
@@ -765,10 +877,13 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       }
     }
 
+    let llmTestCases: BehaviouralTestCase[] = [];
+
     if (parsed) {
       if (typeof parsed.analysis === 'string' && parsed.analysis.trim()) {
         analysis = parsed.analysis.trim();
       }
+      llmTestCases = sanitizeBehaviouralTestCases(parsed.testCases);
       const hunks = Array.isArray(parsed.patches)
         ? parsed.patches.filter(
             (h): h is SurgicalPatchHunk =>
@@ -781,7 +896,66 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           )
         : [];
       if (hunks.length > 0) {
-        const patchRes = applySurgicalPatches(originalCode, hunks);
+        let patchRes = applySurgicalPatches(originalCode, hunks);
+        if (!patchRes.ok && !wenCategory && externalLlmAvailable) {
+          // Bounded 1-shot repair retry feeding the exact unmatched-hunk diagnostic back to the model.
+          const repairFence = (patchTargetWindow?.targetSlice || originalCode).includes('```') ? '````' : '```';
+          const repairSource = patchTargetWindow ? patchTargetWindow.targetSlice : originalCode;
+          const repairRes = await callLlm({
+            systemPrompt: `You are repairing a failed surgical patch for ${relPath}.
+Your previous hunks failed validation:
+${patchRes.failedReasons.join('\n')}
+
+Copy each "searchBlock" CHARACTER-FOR-CHARACTER (including exact punctuation, quotes, and indentation) from the SOURCE provided below so it matches uniquely.
+Return ONLY valid JSON:
+{
+  "analysis": "Concise summary of the repaired surgical patch",
+  "patches": [
+    { "searchBlock": "verbatim snippet copied directly from SOURCE", "replaceBlock": "improved replacement", "rationale": "why" }
+  ]
+}`,
+            userPrompt: `FAILED_HUNKS:\n${JSON.stringify(hunks, null, 2).slice(0, 4000)}\n\nSOURCE:\n${repairFence}${fenceTag}\n${repairSource}\n${repairFence}`,
+            geminiApiKey,
+            geminiModel,
+            nvidiaApiKey,
+            nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
+            guidedJson,
+            maxTokens: 4096,
+            temperature: Math.min(adaptiveTemp, 0.2),
+            topP: 0.8,
+            skipFallback: !allowOfflineFallback,
+          });
+          if (repairRes.text && (!repairRes.isFallback || allowOfflineFallback)) {
+            const repairedParsed = parseLlmJsonResponse(repairRes.text);
+            const repairedHunks = Array.isArray(repairedParsed?.patches)
+              ? repairedParsed.patches.filter(
+                  (h): h is SurgicalPatchHunk =>
+                    Boolean(
+                      h &&
+                        typeof h === 'object' &&
+                        typeof (h as Record<string, unknown>).searchBlock === 'string' &&
+                        typeof (h as Record<string, unknown>).replaceBlock === 'string'
+                    )
+                )
+              : [];
+            if (repairedHunks.length > 0) {
+              const retryPatchRes = applySurgicalPatches(originalCode, repairedHunks);
+              if (retryPatchRes.ok) {
+                patchRes = retryPatchRes;
+                activeLlmRes = repairRes;
+                if (typeof repairedParsed?.analysis === 'string' && repairedParsed.analysis.trim()) {
+                  analysis = `${repairedParsed.analysis.trim()} [repaired after hunk mismatch]`;
+                }
+              } else {
+                patchRes = retryPatchRes;
+              }
+            }
+          }
+        }
         if (patchRes.ok) {
           proposedCode = patchRes.patchedCode;
           patchCount = patchRes.appliedCount;
@@ -791,7 +965,15 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           if (!dryRun) {
             recordFileTouchResult(relPath, false, Date.now(), projectRoot);
             recordMutationOutcome(
-              { filePath: relPath, outcome: 'patch-failed', provider: activeLlmRes.provider, mutationMode, analysis, reason: failReason },
+              {
+                filePath: relPath,
+                outcome: 'patch-failed',
+                provider: activeLlmRes.provider,
+                mutationMode,
+                proposalMode,
+                analysis,
+                reason: failReason,
+              },
               projectRoot
             );
           }
@@ -834,6 +1016,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
             outcome: 'no-op',
             provider: llmRes.provider,
             mutationMode,
+            proposalMode,
             analysis,
             reason: parsedRewriteOrPatch ? 'No-op rewrite' : 'Analysis-only response',
           },
@@ -946,7 +1129,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       }
     }
 
-    const evaluationReport = buildEvaluationReportV2({
+    let evaluationReport = buildEvaluationReportV2({
       filePath: relPath,
       originalCode,
       proposedCode,
@@ -954,10 +1137,11 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       policy: 'self',
       bypassV1Gate: bypassGateChain,
     });
-    const behaviouralBenchmark = evaluateBehaviouralBenchmark({
+    let behaviouralBenchmark = runSafeBehaviouralBenchmark({
       filePath: relPath,
       originalCode,
       proposedCode,
+      testCases: llmTestCases,
     });
     evaluationReport.behaviouralBenchmark = behaviouralBenchmark;
 
@@ -987,6 +1171,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
             outcome: 'gate-blocked',
             provider: activeLlmRes.provider,
             mutationMode,
+            proposalMode,
             patchCount,
             analysis,
             reason: gateReason,
@@ -1068,39 +1253,152 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       writeAtomic(absPath, proposedCode);
 
       if (shouldVerifyTsc && baselineTsc) {
-        const postTsc = collectTscDiagnostics(projectRoot);
-        const diffCheck = evaluateDifferentialTsc(baselineTsc, postTsc, relPath);
+        let postTsc = collectTscDiagnostics(projectRoot);
+        let diffCheck = evaluateDifferentialTsc(baselineTsc, postTsc, relPath);
         if (!diffCheck.ok) {
+          // Immediately revert disk before running bounded 1-shot TypeScript repair retry.
           writeAtomic(absPath, originalCode);
-          recordCrash('typecheck', `${relPath}: ${diffCheck.output}`, projectRoot);
-          recordFileTouchResult(relPath, false, Date.now(), projectRoot);
-          recordMutationOutcome(
-            {
+
+          let repairedApplied = false;
+          if (externalLlmAvailable && !wenCategory) {
+            const tscRepairFence = proposedCode.includes('```') ? '````' : '```';
+            const tscRepairPrompt = useSurgicalPatch
+              ? `Your mutation on ${relPath} introduced TypeScript compiler error(s):\n${diffCheck.output}\n\nReturn minimal exact surgical search/replace patches against the CANDIDATE code below to fix ALL reported TypeScript error(s) without removing existing functionality.\nReturn ONLY valid JSON:\n{ "analysis": "summary of TS fix", "patches": [ { "searchBlock": "verbatim snippet from CANDIDATE", "replaceBlock": "type-safe fix" } ] }`
+              : `Your mutation on ${relPath} introduced TypeScript compiler error(s):\n${diffCheck.output}\n\nReturn the corrected full file fixing ALL reported TypeScript error(s) while preserving exports and behavior.\nReturn ONLY valid JSON:\n{ "analysis": "summary of TS fix", "proposedCode": "full fixed file" }`;
+            const errorLineMatch = diffCheck.output.match(/\((\d+),\d+\)/);
+            const repairSource = useSurgicalPatch
+              ? (() => {
+                  if (errorLineMatch) {
+                    const errLine = Math.max(1, Number(errorLineMatch[1]));
+                    const lines = proposedCode.split('\n');
+                    const startIdx = Math.max(0, errLine - 80);
+                    const endIdx = Math.min(lines.length, errLine + 80);
+                    return lines.slice(startIdx, endIdx).join('\n').slice(0, 16000);
+                  }
+                  return extractPatchTargetWindow(proposedCode, relPath, { maxWindowChars: 16000, focusSeed: 0 }).targetSlice;
+                })()
+              : proposedCode;
+            const tscRepairRes = await callLlm({
+              systemPrompt: tscRepairPrompt,
+              userPrompt: `TYPESCRIPT_ERRORS:\n${diffCheck.output.slice(0, 2000)}\n\nCANDIDATE:\n${tscRepairFence}${fenceTag}\n${repairSource}\n${tscRepairFence}`,
+              geminiApiKey,
+              geminiModel,
+              nvidiaApiKey,
+              nvidiaModel,
+              primaryProvider,
+              providerKeys,
+              providerModels,
+              customBaseUrl,
+              guidedJson,
+              maxTokens: scaledMaxTokens,
+              temperature: 0.15,
+              topP: 0.8,
+              skipFallback: !allowOfflineFallback,
+            });
+            if (tscRepairRes.text && (!tscRepairRes.isFallback || allowOfflineFallback)) {
+              const repairedObj = parseLlmJsonResponse(tscRepairRes.text);
+              let candidateRepaired: string | null = null;
+              let repairedPatchCount = patchCount;
+              if (useSurgicalPatch && Array.isArray(repairedObj?.patches)) {
+                const fixHunks = repairedObj.patches.filter(
+                  (h): h is SurgicalPatchHunk =>
+                    Boolean(
+                      h &&
+                        typeof h === 'object' &&
+                        typeof (h as Record<string, unknown>).searchBlock === 'string' &&
+                        typeof (h as Record<string, unknown>).replaceBlock === 'string'
+                    )
+                );
+                if (fixHunks.length > 0) {
+                  const fixApply = applySurgicalPatches(proposedCode, fixHunks);
+                  if (fixApply.ok) {
+                    candidateRepaired = fixApply.patchedCode;
+                    repairedPatchCount += fixApply.appliedCount;
+                  }
+                }
+              } else if (typeof repairedObj?.proposedCode === 'string' && repairedObj.proposedCode.trim()) {
+                candidateRepaired = repairedObj.proposedCode;
+              }
+              if (candidateRepaired && candidateRepaired.trim() !== originalCode.trim()) {
+                const repGate = runGateChain({
+                  filePath: relPath,
+                  originalCode,
+                  proposedCode: candidateRepaired,
+                  policy: 'self',
+                  bypass: bypassGateChain,
+                });
+                const repEval = buildEvaluationReportV2({
+                  filePath: relPath,
+                  originalCode,
+                  proposedCode: candidateRepaired,
+                  gateResult: repGate,
+                  policy: 'self',
+                  bypassV1Gate: bypassGateChain,
+                });
+                const repBench = runSafeBehaviouralBenchmark({
+                  filePath: relPath,
+                  originalCode,
+                  proposedCode: candidateRepaired,
+                  testCases: llmTestCases,
+                });
+                repEval.behaviouralBenchmark = repBench;
+                const repHasReg = !bypassGateChain && repEval.regressionSummary.regressions > 0;
+                if (repGate.passed && !repHasReg) {
+                  writeAtomic(absPath, candidateRepaired);
+                  const repPostTsc = collectTscDiagnostics(projectRoot);
+                  const repDiff = evaluateDifferentialTsc(baselineTsc, repPostTsc, relPath);
+                  if (repDiff.ok) {
+                    proposedCode = candidateRepaired;
+                    patchCount = repairedPatchCount;
+                    activeLlmRes = tscRepairRes;
+                    gateResult = repGate;
+                    evaluationReport = repEval;
+                    behaviouralBenchmark = repBench;
+                    postTsc = repPostTsc;
+                    diffCheck = repDiff;
+                    analysis = `${typeof repairedObj?.analysis === 'string' && repairedObj.analysis.trim() ? repairedObj.analysis.trim() : analysis} [repaired after tsc error]`;
+                    repairedApplied = true;
+                  } else {
+                    writeAtomic(absPath, originalCode);
+                    diffCheck = repDiff;
+                  }
+                }
+              }
+            }
+          }
+
+          if (!repairedApplied) {
+            recordCrash('typecheck', `${relPath}: ${diffCheck.output}`, projectRoot);
+            recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+            recordMutationOutcome(
+              {
+                filePath: relPath,
+                outcome: 'tsc-failed',
+                provider: activeLlmRes.provider,
+                mutationMode,
+                proposalMode,
+                patchCount,
+                analysis,
+                reason: diffCheck.output,
+                evaluationReport,
+              },
+              projectRoot
+            );
+            results.push({
               filePath: relPath,
-              outcome: 'tsc-failed',
+              applied: false,
+              dryRun: false,
               provider: activeLlmRes.provider,
               mutationMode,
               patchCount,
               analysis,
-              reason: diffCheck.output,
+              gateResult,
               evaluationReport,
-            },
-            projectRoot
-          );
-          results.push({
-            filePath: relPath,
-            applied: false,
-            dryRun: false,
-            provider: activeLlmRes.provider,
-            mutationMode,
-            patchCount,
-            analysis,
-            gateResult,
-            evaluationReport,
-            wenCategory,
-            error: `Typecheck failed after write (reverted): ${diffCheck.output.slice(0, 220)}`,
-          });
-          continue;
+              wenCategory,
+              error: `Typecheck failed after write (reverted): ${diffCheck.output.slice(0, 220)}`,
+            });
+            continue;
+          }
         }
         if (diffCheck.preExistingBaselineCount > 0) {
           tscWarning = diffCheck.output;
@@ -1127,6 +1425,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           evaluationConfidence: behaviouralBenchmark.testCaseCount > 0 ? 1 : 0.4,
           provider: activeLlmRes.provider,
           mutationMode,
+          proposalMode,
           patchCount,
           analysis,
           evaluationReport,

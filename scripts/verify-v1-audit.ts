@@ -25,6 +25,7 @@ import { runGateChain } from '../src/lib/v1/gate-runner';
 import {
   buildLocalDependencyContext,
   computeDgmSelectionWeight,
+  computeProposalModeStats,
   formatMutationLearningContext,
   getDgmLineageSummary,
   loadMutationHistory,
@@ -42,6 +43,7 @@ import {
   collectTscDiagnostics,
   isEligibleAutonomousCandidate,
   runAutonomousSelfEnhanceBatch,
+  sanitizeBehaviouralTestCases,
   writeHeartbeat,
 } from '../src/lib/v1/self-enhance-engine';
 import {
@@ -1302,6 +1304,110 @@ async function runTests() {
       assert.equal(vendorPrioritized[0].path, 'src/core/engine.ts');
       assert.equal(vendorPrioritized[1].path, 'src/native/helper.h');
       assert.equal(vendorPrioritized[2].path, 'dep/Console/conapi.h');
+
+      // Language-aware cross-repo pattern extraction (no TS labels on .cs / .h / .py)
+      const { detectSourceLanguage, extractStructuredLearnedPatterns: extractLangPatterns } = await import(
+        '../src/lib/v1/cross-repo-harvest'
+      );
+      assert.equal(detectSourceLanguage('src/Terminal.cs'), 'cs');
+      assert.equal(detectSourceLanguage('dep/Console/conapi.h'), 'c');
+      assert.equal(detectSourceLanguage('DGM_outer.py'), 'py');
+      assert.equal(detectSourceLanguage('src/lib/engine.ts'), 'ts');
+
+      const csPatterns = extractLangPatterns({
+        sourceRepo: 'microsoft/terminal',
+        sourceFile: 'src/Terminal.cs',
+        originalCode: 'class Terminal { void Run() {} }',
+        proposedCode: 'class Terminal { void Run() { if (x is String) { var a = unknown; typeof(int); } } }',
+      });
+      assert.equal(
+        csPatterns.some((p) => p.concept === 'deterministic TypeScript narrowing'),
+        false,
+        'C# files must never be tagged with deterministic TypeScript narrowing'
+      );
+      const headerPatterns = extractLangPatterns({
+        sourceRepo: 'microsoft/terminal',
+        sourceFile: 'dep/Console/conapi.h',
+        originalCode: 'int ok = 1;',
+        proposedCode: 'int ok = 1; // @ts-ignore\nif (x is Foo) { Number.isFinite(x); }',
+      });
+      assert.equal(
+        headerPatterns.some((p) => p.concept === 'deterministic TypeScript narrowing'),
+        false,
+        'C/C++ headers must never be tagged with TypeScript narrowing'
+      );
+      assert.equal(
+        headerPatterns.some((p) => p.concept === 'null/finite/type guard validation'),
+        false,
+        'C/C++ headers must never be tagged with JS/TS type guard labels'
+      );
+      const tsPatterns = extractLangPatterns({
+        sourceRepo: 'craighckby-stack/dalek-caan-engine',
+        sourceFile: 'src/lib/check.ts',
+        originalCode: 'export function f(x: any) { return x; }',
+        proposedCode: 'export function f(x: unknown): x is string { return typeof x === "string"; }',
+      });
+      assert.equal(
+        tsPatterns.some((p) => p.concept === 'deterministic TypeScript narrowing'),
+        true,
+        'TypeScript files must retain deterministic TypeScript narrowing extraction'
+      );
+
+      // proposalMode persistence & stats helper
+      const modeRoot = createRoot();
+      recordMutationOutcome(
+        {
+          filePath: 'src/lib/sample.ts',
+          outcome: 'applied',
+          provider: 'NVIDIA',
+          mutationMode: 'surgical-patch',
+          proposalMode: 'repair',
+          analysis: 'Fixed guard',
+        },
+        modeRoot
+      );
+      recordMutationOutcome(
+        {
+          filePath: 'src/lib/sample.ts',
+          outcome: 'patch-failed',
+          provider: 'NVIDIA',
+          mutationMode: 'surgical-patch',
+          proposalMode: 'repair',
+          analysis: 'Bad hunk',
+        },
+        modeRoot
+      );
+      recordMutationOutcome(
+        {
+          filePath: 'src/lib/sample.ts',
+          outcome: 'improved',
+          provider: 'NVIDIA',
+          mutationMode: 'full-rewrite',
+          proposalMode: 'novelty',
+          analysis: 'Added cache',
+        },
+        modeRoot
+      );
+      const modeHistory = loadMutationHistory(modeRoot);
+      assert.equal(modeHistory[0].proposalMode, 'novelty');
+      const modeStats = computeProposalModeStats(modeHistory);
+      assert.equal(modeStats.repair.attempts, 2);
+      assert.equal(modeStats.repair.applied, 1);
+      assert.equal(modeStats.repair.failed, 1);
+      assert.equal(modeStats.repair.successRate, 0.5);
+      assert.equal(modeStats.novelty.improved, 1);
+      assert.equal(modeStats.novelty.successRate, 1);
+
+      // sanitizeBehaviouralTestCases filtering
+      const cleanCases = sanitizeBehaviouralTestCases([
+        { name: 'adds numbers', exportName: 'add', args: [2, 3], expected: 5 },
+        { name: 'invalid export', exportName: 'bad-name!', args: [1] },
+        { name: 'missing args', exportName: 'add' },
+        { name: '', exportName: 'add', args: [] },
+      ]);
+      assert.equal(cleanCases.length, 1);
+      assert.equal(cleanCases[0].exportName, 'add');
+      assert.deepEqual(cleanCases[0].args, [2, 3]);
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

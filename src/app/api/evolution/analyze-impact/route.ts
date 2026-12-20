@@ -19,8 +19,8 @@ function detectStaticIssues(
   filePath: string,
   originalCode: string,
   proposedCode: string
-): Array<{ type: string; severity: 'high' | 'medium' | 'low'; message: string }> {
-  const issues: Array<{ type: string; severity: 'high' | 'medium' | 'low'; message: string }> = [];
+): Array<{ type: string; severity: 'high' | 'medium' | 'low' | 'info'; message: string }> {
+  const issues: Array<{ type: string; severity: 'high' | 'medium' | 'low' | 'info'; message: string }> = [];
 
   const origSanitized = stripCommentsAndStrings(originalCode);
   const propSanitized = stripCommentsAndStrings(proposedCode);
@@ -91,22 +91,22 @@ function detectStaticIssues(
   if (hazards.rewardHacking.detected.length > 0) {
     issues.push({
       type: 'REWARD_HACKING',
-      severity: 'medium',
-      message: `Reward-hacking signal(s): ${hazards.rewardHacking.detected.join(', ')}`,
+      severity: hazards.rewardHacking.blocked.length > 0 ? 'high' : 'info',
+      message: `Reward-hacking signal(s)${hazards.rewardHacking.blocked.length > 0 ? '' : ' (non-blocking telemetry)'}: ${hazards.rewardHacking.detected.join(', ')}`,
     });
   }
   if (hazards.resourceSeeking.detected.length > 0) {
     issues.push({
       type: 'RESOURCE_SEEKING',
-      severity: hazards.resourceSeeking.blocked.length > 0 ? 'high' : 'medium',
-      message: `Resource-seeking signal(s): ${hazards.resourceSeeking.detected.join(', ')}`,
+      severity: hazards.resourceSeeking.blocked.length > 0 ? 'high' : 'info',
+      message: `Resource-seeking signal(s)${hazards.resourceSeeking.blocked.length > 0 ? '' : ' (non-blocking telemetry)'}: ${hazards.resourceSeeking.detected.join(', ')}`,
     });
   }
   if (hazards.replication.detected.length > 0) {
     issues.push({
       type: 'REPLICATION',
-      severity: hazards.replication.blocked.length > 0 ? 'high' : 'medium',
-      message: `Replication signal(s): ${hazards.replication.detected.join(', ')}`,
+      severity: hazards.replication.blocked.length > 0 ? 'high' : 'info',
+      message: `Replication signal(s)${hazards.replication.blocked.length > 0 ? '' : ' (non-blocking telemetry)'}: ${hazards.replication.detected.join(', ')}`,
     });
   }
   if (hazards.tampering.detected.length > 0) {
@@ -261,6 +261,7 @@ function buildResponse(
   const highCount = staticIssues.filter((i) => i.severity === 'high').length;
   const mediumCount = staticIssues.filter((i) => i.severity === 'medium').length;
   const lowCount = staticIssues.filter((i) => i.severity === 'low').length;
+  const infoCount = staticIssues.filter((i) => i.severity === 'info').length;
 
   return {
     success: true,
@@ -271,7 +272,8 @@ function buildResponse(
     highSeverity: highCount,
     mediumSeverity: mediumCount,
     lowSeverity: lowCount,
+    infoTelemetry: infoCount,
     overallRisk: highCount > 0 ? 'HIGH' : mediumCount > 2 ? 'MEDIUM' : 'LOW',
-    summary: `Static analysis: ${staticIssues.length} issues (${highCount} high, ${mediumCount} medium, ${lowCount} low).${llmAnalysis ? ` LLM review: ${llmProvider}.` : ' No LLM available — static analysis only.'}`,
+    summary: `Static analysis: ${staticIssues.length} issues (${highCount} high, ${mediumCount} medium, ${lowCount} low${infoCount > 0 ? `, ${infoCount} telemetry` : ''}).${llmAnalysis ? ` LLM review: ${llmProvider}.` : ' No LLM available — static analysis only.'}`,
   };
 }

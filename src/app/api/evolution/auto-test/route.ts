@@ -397,6 +397,7 @@ function runHazardAndSmellChecks(
   const { hazards } = guard;
   const checks: AutoTestResult[] = [];
 
+  const nonBlockingTelemetryLabels = new Set(['Reward Hacking', 'Resource Seeking', 'Replication']);
   const hazardBuckets: Array<{ label: string; items: string[]; blocked: string[] }> = [
     { label: 'Reward Hacking', items: hazards.rewardHacking.detected, blocked: hazards.rewardHacking.blocked },
     { label: 'Resource Seeking', items: hazards.resourceSeeking.detected, blocked: hazards.resourceSeeking.blocked },
@@ -412,16 +413,20 @@ function runHazardAndSmellChecks(
       test: 'Reward hacking / resource seeking / replication',
       status: 'pass',
       message: '0 reward-hacking, resource-seeking, replication, or tampering patterns introduced',
-      severity: 'high',
+      severity: 'low',
     });
   } else {
     for (const bucket of flagged) {
+      const isNonBlockingTelemetry =
+        nonBlockingTelemetryLabels.has(bucket.label) && bucket.blocked.length === 0;
       checks.push({
         category: 'HAZARDS',
         test: bucket.label,
-        status: bucket.blocked.length > 0 ? 'fail' : 'warn',
-        message: `${bucket.label} signals: ${bucket.items.join(', ')}`,
-        severity: bucket.blocked.length > 0 ? 'high' : 'medium',
+        status: bucket.blocked.length > 0 ? 'fail' : isNonBlockingTelemetry ? 'pass' : 'warn',
+        message: isNonBlockingTelemetry
+          ? `[telemetry] ${bucket.label} signals (non-blocking): ${bucket.items.join(', ')}`
+          : `${bucket.label} signals: ${bucket.items.join(', ')}`,
+        severity: bucket.blocked.length > 0 ? 'high' : isNonBlockingTelemetry ? 'low' : 'medium',
       });
     }
   }

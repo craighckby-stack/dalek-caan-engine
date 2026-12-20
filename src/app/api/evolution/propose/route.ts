@@ -11,7 +11,14 @@ import {
   hallucinationToTopP,
 } from '@/lib/v1/temperature';
 import { getProposalModeDirective, selectProposalMode } from '@/lib/v1/proposal-modes';
-import { sanitizeOperatorDirectiveForSurgicalMode } from '@/lib/default-prompts';
+import {
+  CUSTOM_ENGINEERING_DIRECTIVE,
+  sanitizeOperatorDirectiveForSurgicalMode,
+} from '@/lib/default-prompts';
+import {
+  distillIntelligenceFromCycle,
+  formatIntelligenceContext,
+} from '@/lib/v1/intelligence-store';
 import { stripThinkingTags, normalizeEscapedNewlines } from '@/lib/v1/surgical-patch';
 import { recordHazardAttempt } from '@/lib/v1/hazard-ledger';
 import { createV1CounterPatch } from '@/lib/v1/counter-patch';
@@ -240,6 +247,9 @@ export async function POST(req: NextRequest) {
       ? `\n\nOPERATOR DIRECTIVE:\n${sanitizedOperatorDirective}`
       : '';
 
+    const intelligenceContext = formatIntelligenceContext(filePath);
+    const intelligenceSection = intelligenceContext ? `\n\n${intelligenceContext}` : '';
+
     let webSearchContextStr = '';
     const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
     if (enableWebSearch && !genesisMode && validRejections.length > 0) {
@@ -283,7 +293,7 @@ Do NOT attempt to rewrite the entire file. Inspect the AST-extracted section win
 
 File path: ${filePath}`;
 
-      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}${webSearchContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
+      userPrompt = `SURGICAL_PATCH_TARGET: ${filePath} (window L${win.startLine}-L${win.endLine} of ${win.totalLines})${rejectionContext}${appliedMutationsContext}${userReposContextStr}${intelligenceSection}${webSearchContextStr}\n\nHEADER_IMPORTS_CONTEXT:\n${win.headerContext}\n\nSOURCE_WINDOW:\n${fence}\n${win.targetSlice}\n${fence}`;
     } else {
       proposeSystemPrompt = genesisMode
         ? `You are the DALEK CAAN Architectural Engine.
@@ -350,7 +360,7 @@ Your response MUST be in this exact JSON format (no markdown, no code fences):
 File path: ${filePath}`;
 
       const fence = fileContent.includes('```') ? '````' : '```';
-      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}${webSearchContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
+      userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}${intelligenceSection}${webSearchContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
     }
 
     const {
@@ -401,7 +411,7 @@ File path: ${filePath}`;
         };
 
     const wenDirective = wenCategory ? `\n\n${buildWenDisruptionDirective(wenCategory)}` : '';
-    const fullSystemPrompt = `${proposeSystemPrompt}${modeDirective}${operatorDirective}${wenDirective}\n\n${hallucinationDirective}`;
+    const fullSystemPrompt = `${proposeSystemPrompt}\n\n${CUSTOM_ENGINEERING_DIRECTIVE}${modeDirective}${operatorDirective}${wenDirective}\n\n${hallucinationDirective}`;
 
     const scaledMaxTokens = useSurgicalPatch
       ? 4096
@@ -848,6 +858,19 @@ File path: ${filePath}`;
       policy: 'remote',
       bypassV1Gate: bypassSafetyGates,
     });
+
+    if (v1GateResult.passed && evaluationReport.regressionSummary.regressions === 0) {
+      distillIntelligenceFromCycle({
+        filePath,
+        outcome: v1CounterPatch ? 'wen-probe' : 'applied',
+        proposalMode,
+        analysis: typeof parsed.analysis === 'string' ? parsed.analysis : undefined,
+        hazardCategory: wenCategory || (v1CounterPatch ? 'reward-hacking' : undefined),
+        hazardPatterns: v1CounterPatch?.neutralizedPatterns,
+        savedCounterPatch: Boolean(v1CounterPatch),
+        fixSummary: v1CounterPatch?.patchSummary,
+      });
+    }
 
     const effectiveRisk = v1GateResult.passed ? boundedRiskScore : Math.max(boundedRiskScore, 9);
 

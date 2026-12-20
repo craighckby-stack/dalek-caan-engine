@@ -12,6 +12,8 @@ import { resolveGithubToken } from '@/lib/v1/token-vault';
 import { recordHazardAttempt } from '@/lib/v1/hazard-ledger';
 import { buildEvaluationReportV2 } from '@/lib/v1/evaluation-report';
 import { validateCommitPayload } from '@/lib/v1/commit-guard';
+import { CUSTOM_ENGINEERING_DIRECTIVE } from '@/lib/default-prompts';
+import { formatIntelligenceContext } from '@/lib/v1/intelligence-store';
 import {
   buildHallucinationPromptDirective,
   hallucinationToTemperature,
@@ -169,6 +171,8 @@ export async function POST(req: NextRequest) {
     const debateTopP = hallucinationToTopP(hallucinationLevel, 55);
     const synthesizerTopP = hallucinationToTopP(hallucinationLevel, 50);
     const hallucinationDirective = buildHallucinationPromptDirective(hallucinationLevel, 'debate', 55);
+    const intelligenceBlock = formatIntelligenceContext(filePath);
+    const intelligenceSection = intelligenceBlock ? `\n\n${intelligenceBlock}` : '';
     const operatorDirective =
       typeof customSystemPrompt === 'string' && customSystemPrompt.trim()
         ? `\nOPERATOR DEBATE DIRECTIVE:\n${scrubPromptContext(customSystemPrompt.trim(), 1200)}`
@@ -200,13 +204,13 @@ export async function POST(req: NextRequest) {
 
       if (r === 1) {
         currentVotes = await runWithConcurrency(selectedPersonas, 5, async (agent): Promise<AgentVote> => {
-          const userPrompt = `MUTATION UNDER REVIEW:\n${diffSummary}${readmeContext}${appliedMutationsContext}\n\nREPOSITORY STRUCTURE:\n${fileTreeSummary}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nEvaluate this mutation strictly in-place for "${filePath}" on the current branch from your perspective as ${agent.name}. ${agent.bias}.\n\nSTRICT PATH LOCK: Do NOT propose moving files, creating new files, inventing folders, or creating new branches.\n\nRespond ONLY in this exact JSON format (no markdown fences, no other text):\n{"vote": "approve" | "reject" | "abstain", "confidence": <0-100>, "reasoning": "One sentence explaining your vote"}`;
+          const userPrompt = `MUTATION UNDER REVIEW:\n${diffSummary}${readmeContext}${appliedMutationsContext}${intelligenceSection}\n\nREPOSITORY STRUCTURE:\n${fileTreeSummary}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nEvaluate this mutation strictly in-place for "${filePath}" on the current branch from your perspective as ${agent.name}. ${agent.bias}.\n\nSTRICT PATH LOCK: Do NOT propose moving files, creating new files, inventing folders, or creating new branches.\n\nRespond ONLY in this exact JSON format (no markdown fences, no other text):\n{"vote": "approve" | "reject" | "abstain", "confidence": <0-100>, "reasoning": "One sentence explaining your vote"}`;
 
           const genesisDirective = genesisMode
             ? `\nTHIS IS AN ARCHITECTURAL GENESIS CYCLE. Your ONLY focus is verifying the existence and quality of the JSDoc architectural header at the top of the file. You MUST APPROVE immediately if a good header is present, regardless of code structure.`
             : `\nCRITICAL MANDATE: Be constructive, evolutionary, and pragmatic. Do NOT default to rejecting. Approve improvements that are clean, readable, well-type-checked, and reasonably risk-mitigated. Only vote to 'reject' if you detect a concrete major bug, syntactical breakdown, critical API signature break, or severe security vulnerability. Minor stylistic variations, helpful additional fields, or clean optimizations should be approved.`;
 
-          const systemPrompt = `You are ${agent.name}, a debate agent in the DALEK CAAN system. ${agent.role}\n${genesisDirective}${operatorDirective}\n${hallucinationDirective}\nYou MUST respond with valid JSON. No markdown, no code fences, no extra text.`;
+          const systemPrompt = `You are ${agent.name}, a debate agent in the DALEK CAAN system. ${agent.role}\n${CUSTOM_ENGINEERING_DIRECTIVE}\n${genesisDirective}${operatorDirective}\n${hallucinationDirective}\nYou MUST respond with valid JSON. No markdown, no code fences, no extra text.`;
 
           const result = await callLlm({
             systemPrompt,
@@ -250,7 +254,7 @@ export async function POST(req: NextRequest) {
         currentVotes = await runWithConcurrency(selectedPersonas, 5, async (agent): Promise<AgentVote> => {
           const userPrompt = `MUTATION UNDER REVIEW:\n${diffSummary}${readmeContext}${appliedMutationsContext}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\n--- PRIOR DEBATE ROUND DISCUSSION ---\n${transcript}\n\nAs ${agent.name}, review the code and other agents' arguments. You may defend your position, address or challenge their points, or revise your vote and reasoning.\n\nRespond in this exact JSON format (no markdown fences):\n{"vote": "approve" or "reject" or "abstain", "confidence": 0-100, "reasoning": "One updated sentence explaining your current stance"}`;
 
-          const systemPrompt = `You are ${agent.name}, a debate agent in the DALEK CAAN system. ${agent.role}${operatorDirective}\n${hallucinationDirective}\n\nCRITICAL MANDATE: Be constructive, evolutionary, and pragmatic. Do NOT default to rejecting. Approve improvements that are clean, readable, well-type-checked, and reasonably risk-mitigated. Only vote to 'reject' if you detect a concrete major bug, syntactical breakdown, critical API signature break, or severe security vulnerability.\n\nYou MUST respond with valid JSON. No markdown, no code fences, no extra text.`;
+          const systemPrompt = `You are ${agent.name}, a debate agent in the DALEK CAAN system. ${agent.role}\n${CUSTOM_ENGINEERING_DIRECTIVE}${operatorDirective}\n${hallucinationDirective}\n\nCRITICAL MANDATE: Be constructive, evolutionary, and pragmatic. Do NOT default to rejecting. Approve improvements that are clean, readable, well-type-checked, and reasonably risk-mitigated. Only vote to 'reject' if you detect a concrete major bug, syntactical breakdown, critical API signature break, or severe security vulnerability.\n\nYou MUST respond with valid JSON. No markdown, no code fences, no extra text.`;
 
           const result = await callLlm({
             systemPrompt,
@@ -308,11 +312,11 @@ export async function POST(req: NextRequest) {
           ? `You must rewrite the PROPOSED CODE to fix the critics' concerns about the ARCHITECTURAL HEADER. Do not touch the logic or remove any code.`
           : `You must enhance and rewrite the PROPOSED CODE so that it fixes the critics' concerns and aligns with the target repository's rules.`;
 
-        const synthesizePrompt = `You are the DALEK CAAN SYNTHESIZER.\n${synthesizeDirective}${readmeContext}${appliedMutationsContext}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nCURRENT PROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nDEBATE CRITIQUES:\n${transcript}\n\nOutput ONLY the enhanced full code block for this file. No markdown fences.`;
+        const synthesizePrompt = `You are the DALEK CAAN SYNTHESIZER.\n${synthesizeDirective}${readmeContext}${appliedMutationsContext}${intelligenceSection}\n\nORIGINAL CODE:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nCURRENT PROPOSED CODE:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nDEBATE CRITIQUES:\n${transcript}\n\nOutput ONLY the enhanced full code block for this file. No markdown fences.`;
 
         try {
           const synthResult = await callLlm({
-            systemPrompt: `You are the DALEK CAAN SYNTHESIZER. You output pure code and absolutely no other text, markdown, or chat.\n${hallucinationDirective}`,
+            systemPrompt: `You are the DALEK CAAN SYNTHESIZER. You output pure code and absolutely no other text, markdown, or chat.\n${CUSTOM_ENGINEERING_DIRECTIVE}\n${hallucinationDirective}`,
             userPrompt: synthesizePrompt,
             geminiApiKey: geminiKey,
             geminiModel,

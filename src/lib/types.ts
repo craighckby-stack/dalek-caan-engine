@@ -410,6 +410,29 @@ export interface V1SafetySnapshot {
   };
   dgmLineage?: DgmLineageSummary;
   selfImproveProof?: SelfImproveProofReport | null;
+  intelligenceSummary?: BrainIntelligenceSummary;
+}
+
+export interface BrainIntelligenceSummary {
+  generation: number;
+  compoundingIndex: number;
+  totalCyclesDistilled: number;
+  verifiedImprovementsCount: number;
+  validatedCyclesCount: number;
+  repairedCyclesCount: number;
+  distilledRulesCount: number;
+  errorFixMemoryCount: number;
+  hazardPlaybookCount: number;
+  brainSubstrateDigest: string;
+  lastDistilledAt: string;
+  topRules: Array<{
+    id: string;
+    category: string;
+    pattern: string;
+    improvedCount: number;
+    validatedCount: number;
+    confidence: number;
+  }>;
 }
 
 export type SelfImproveProofVerdict =

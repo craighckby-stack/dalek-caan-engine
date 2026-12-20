@@ -30,6 +30,7 @@ import { readLiveImmuneCoverage } from '@/lib/v1/immune-hardener';
 import { getExternalInsightsSummary } from '@/lib/v1/cross-repo-harvest';
 import { getDgmLineageSummary } from '@/lib/v1/mutation-history';
 import { loadSelfImproveProof, runSelfImprovementProof } from '@/lib/v1/self-improve-proof';
+import { getIntelligenceSummary } from '@/lib/v1/intelligence-store';
 import type { V1SafetySnapshot, WenDisruptionCategory } from '@/lib/types';
 
 async function buildSnapshot(): Promise<V1SafetySnapshot> {
@@ -100,6 +101,7 @@ async function buildSnapshot(): Promise<V1SafetySnapshot> {
     crossRepoInsights: getExternalInsightsSummary(),
     dgmLineage: getDgmLineageSummary(),
     selfImproveProof: loadSelfImproveProof(),
+    intelligenceSummary: getIntelligenceSummary(),
   };
 }
 
@@ -132,6 +134,7 @@ export async function POST(req: NextRequest) {
       reason,
       dryRun,
       cycles,
+      tournamentCandidates,
       targetFile,
       apiKeys,
       hallucinationLevel,
@@ -144,6 +147,7 @@ export async function POST(req: NextRequest) {
       reason?: string;
       dryRun?: boolean;
       cycles?: number;
+      tournamentCandidates?: number;
       targetFile?: string;
       apiKeys?: string[];
       hallucinationLevel?: number;
@@ -340,8 +344,13 @@ export async function POST(req: NextRequest) {
           typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel)
             ? hallucinationLevel
             : undefined;
+        const parsedTournament =
+          typeof tournamentCandidates === 'number' && Number.isFinite(tournamentCandidates)
+            ? tournamentCandidates
+            : undefined;
         const report = await runAutonomousSelfEnhanceBatch({
           cycles: parsedCycles,
+          tournamentCandidates: parsedTournament,
           dryRun: dryRun !== false,
           verifyTsc: dryRun === false,
           targetFile: typeof targetFile === 'string' ? targetFile : undefined,

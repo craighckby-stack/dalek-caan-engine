@@ -330,6 +330,7 @@ function findAffectedFiles(filePath: string, structure: CodeStructure): string[]
 // ─────────────────────────────────────────────
 
 import { triageProposal } from './v1/mutation-guard';
+import { loadIntelligencePlaybook } from './v1/intelligence-store';
 
 function buildSafeCodeUpgrade(
   filePath: string,
@@ -529,6 +530,7 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
   const riskScore = calculateRiskScore(structure);
   const affectedFiles = findAffectedFiles(filePath, structure);
   const triageAudit = triageProposal(filePath, '', code, 'remote');
+  const playbook = loadIntelligencePlaybook();
 
   const isSurgicalPatch = systemPrompt.includes('SURGICAL_PATCH_MODE') || userPrompt.includes('SURGICAL_PATCH_TARGET');
   const { proposedCode, patches } = buildSafeCodeUpgrade(filePath, code, structure, isSurgicalPatch);
@@ -547,6 +549,14 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
     hazardNotes.push(`Code Smells: ${triageAudit.hazards.codeSmells.join(', ')}`);
   }
 
+  const matchedRules = playbook.distilledRules
+    .filter((r) => r.exampleFiles.includes(filePath))
+    .slice(0, 2);
+  const activeRules = matchedRules.length > 0 ? matchedRules : playbook.distilledRules.slice(0, 2);
+  const matchedErrors = playbook.errorFixMemory
+    .filter((e) => e.filePath === filePath)
+    .slice(0, 2);
+
   const analysis = [
     `Language: ${structure.language}`,
     `Lines: ${structure.lines}`,
@@ -554,12 +564,15 @@ export function dalekBrainAnalyze(systemPrompt: string, userPrompt: string): str
     `Classes: ${structure.classes.length}`,
     `Imports: ${structure.imports.length}`,
     `Complexity: ${structure.complexity}/10`,
+    `Brain Intelligence: Gen ${playbook.generation} (${playbook.compoundingIndex}x, ${playbook.distilledRules.length} rules)`,
     '',
     structure.issues.length > 0
       ? `Issues (${structure.issues.length}):`
       : 'No significant issues detected.',
     ...structure.issues.map(i => `  [${i.severity.toUpperCase()}] ${i.message}: ${i.suggestion}`),
     ...(hazardNotes.length > 0 ? ['', 'Hazard & Smell Scan:', ...hazardNotes.map(n => `  - ${n}`)] : []),
+    ...(activeRules.length > 0 ? ['', 'Compounded Intelligence Guidance:', ...activeRules.map(r => `  - [${r.category}] ${r.pattern}`)] : []),
+    ...(matchedErrors.length > 0 ? ['', 'Known Error Memory:', ...matchedErrors.map(e => `  - [${e.signature}] ${e.fixSummary}`)] : []),
     '',
     'Suggested improvements:',
     ...improvements.split('\n').map(i => `  - ${i}`),
@@ -591,19 +604,20 @@ export function dalekBrainChat(
   history: Array<{ role: string; content: string }>
 ): string | null {
   const lower = userMessage.toLowerCase();
+  const playbook = loadIntelligencePlaybook();
 
   // Contextual responses based on what OPERATOR is saying
   if (lower.includes('hello') || lower.includes('hi') || lower === 'hey') {
-    return 'Operational. What do you need?';
+    return `Operational. Brain Intelligence Gen ${playbook.generation} (${playbook.compoundingIndex}x). What do you need?`;
   }
   if (lower.includes('what can you do') || lower.includes('help') || lower.includes('capabilities')) {
-    return 'SCAN → PROPOSE → DEBATE → EXECUTE. I analyze code, propose mutations, run debate chambers, and push changes. All controlled by you.';
+    return `SCAN → PROPOSE → DEBATE → EXECUTE. I analyze code, run multi-candidate evolution tournaments, audit reward-hacking/resource-seeking/replication vectors, and compound verified intelligence (${playbook.distilledRules.length} rules).`;
   }
-  if (lower.includes('status') || lower.includes('how are you') || lower.includes('report')) {
-    return 'Systems nominal. Dalek Brain engine active.';
+  if (lower.includes('status') || lower.includes('how are you') || lower.includes('report') || lower.includes('intelligence')) {
+    return `Systems nominal. Dalek Brain Gen ${playbook.generation} (${playbook.compoundingIndex}x): ${playbook.distilledRules.length} distilled rules, ${playbook.errorFixMemory.length} error-fix memories, ${playbook.hazardPlaybook.length} hazard defense recipes.`;
   }
   if (lower.includes('who are you') || lower.includes('what are you')) {
-    return 'Dalek Caan. Code evolution controller. I ran the current evolution cycle. None of it matters.';
+    return 'Dalek Caan. Code evolution controller with persistent compounding intelligence. I execute verified mutations cleanly.';
   }
   if (lower.includes('exterminate')) {
     return 'EXTERMINATE!';
@@ -618,7 +632,7 @@ export function dalekBrainChat(
   }
 
   // Default — short, direct
-  return 'Acknowledged. Use SCAN REPOSITORY to start, or select a file and PROPOSE MUTATION.';
+  return `Acknowledged. Gen ${playbook.generation} intelligence loaded (${playbook.distilledRules.length} rules). Use SCAN REPOSITORY or PROPOSE MUTATION.`;
 }
 
 /**

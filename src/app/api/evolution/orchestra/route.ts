@@ -14,6 +14,8 @@ import {
   formatWebSearchContext,
   type WebSearchResult,
 } from '@/lib/v1/web-search';
+import { CUSTOM_ENGINEERING_DIRECTIVE } from '@/lib/default-prompts';
+import { formatIntelligenceContext } from '@/lib/v1/intelligence-store';
 
 const now = () => new Date().toISOString();
 
@@ -157,15 +159,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const intelligenceCtx = formatIntelligenceContext('');
+    const intelligenceBlock = intelligenceCtx ? `\n\n${intelligenceCtx}` : '';
+
     if (mode === 'parallel') {
       for (const agent of agents) {
         logs.push({ timestamp: now(), type: 'call', agent: agent.name, message: `Initiating ${agent.name} analysis...` });
       }
 
       const callAgent = async (agent: (typeof agents)[number]): Promise<AgentCallResult> => {
-        const userPrompt = `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive. Do not merely summarize — deliver genuine analytical value.`;
+        const userPrompt = `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${intelligenceBlock}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive. Do not merely summarize — deliver genuine analytical value.`;
         const result = await callLlm({
-          systemPrompt: `${agent.systemInstruction}\n\n${hallucinationDirective}`,
+          systemPrompt: `${agent.systemInstruction}\n\n${CUSTOM_ENGINEERING_DIRECTIVE}\n\n${hallucinationDirective}`,
           userPrompt,
           geminiApiKey: geminiKey,
           geminiModel,
@@ -296,12 +301,12 @@ logs.push({
 
         const currentPrompt =
           round === 1
-            ? `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive.`
-            : `The orchestra is in debate mode, Round ${round}/${effectiveRounds}.\n\nORIGINAL TOPIC:\n${cleanTopic}${webSearchBlock}\n\n--- YOUR TURN (${agent.name}, Round ${round}) ---\nReview the prior discussion and respond substantively as ${agent.name}.`;
+            ? `Analyze the following topic from your unique perspective as ${agent.name}.\n\nTOPIC:\n${cleanTopic}${intelligenceBlock}${webSearchBlock}\n\nProvide your analysis. Be specific, insightful, and substantive.`
+            : `The orchestra is in debate mode, Round ${round}/${effectiveRounds}.\n\nORIGINAL TOPIC:\n${cleanTopic}${intelligenceBlock}${webSearchBlock}\n\n--- YOUR TURN (${agent.name}, Round ${round}) ---\nReview the prior discussion and respond substantively as ${agent.name}.`;
 
         contents.push({ role: 'user', parts: [{ text: currentPrompt }] });
 
-        const effectiveSystemInstruction = `${agent.systemInstruction}\n\n${hallucinationDirective}`;
+        const effectiveSystemInstruction = `${agent.systemInstruction}\n\n${CUSTOM_ENGINEERING_DIRECTIVE}\n\n${hallucinationDirective}`;
         const result =
           round === 1 && debateTurns.length === 0
             ? await callLlm({

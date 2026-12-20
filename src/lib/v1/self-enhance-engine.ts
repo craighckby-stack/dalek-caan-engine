@@ -74,9 +74,18 @@ import {
   markInsightsHarvested,
 } from './cross-repo-harvest';
 import { autoPushChangesToGitHub } from './github-push-helper';
+import { CUSTOM_ENGINEERING_DIRECTIVE } from '../default-prompts';
+import {
+  distillIntelligenceFromCycle,
+  formatIntelligenceContext,
+  getIntelligenceSummary,
+  syncIntelligenceToBrainSubstrate,
+} from './intelligence-store';
 import type {
+  BrainIntelligenceSummary,
   DgmEvaluationReport,
   DgmLineageSummary,
+  MutationValidationStatus,
   V1CounterPatchSummary,
   WenDisruptionCategory,
 } from '../types';
@@ -107,6 +116,7 @@ export interface SelfEnhanceCycleResult {
   savedPatchId?: string;
   implementedIntoSystem?: string[];
   evaluationReport?: DgmEvaluationReport;
+  tournamentCandidatesEvaluated?: number;
   skippedReason?: string;
   error?: string;
   tscWarning?: string;
@@ -119,10 +129,12 @@ export interface SelfEnhanceBatchReport {
   cyclesAttempted: number;
   mutationsApplied: number;
   savedCounterPatchesCount?: number;
+  tournamentCandidates?: number;
   dryRun: boolean;
   llmAvailable?: boolean;
   integrityProbe?: GateProbeReport;
   lineageSummary?: DgmLineageSummary;
+  intelligenceSummary?: BrainIntelligenceSummary;
   blockedBySafety?: string;
   githubPushResult?: {
     success: boolean;
@@ -412,8 +424,53 @@ function runSafeBehaviouralBenchmark(params: {
   return result;
 }
 
+export interface TournamentCandidate {
+  proposedCode: string;
+  analysis: string;
+  provider: string;
+  proposalMode: string;
+  patchCount: number;
+  gateResult: GateChainResult;
+  evaluationReport: DgmEvaluationReport;
+}
+
+const VALIDATION_RANK: Record<MutationValidationStatus, number> = {
+  improved: 4,
+  'behaviourally-validated': 3,
+  'structurally-validated': 2,
+  unverified: 1,
+  regressed: 0,
+};
+
+export function scoreTournamentCandidate(candidate: TournamentCandidate): number {
+  const bench = candidate.evaluationReport.behaviouralBenchmark;
+  const valStatus = bench?.validationStatus ?? 'unverified';
+  const valRank = VALIDATION_RANK[valStatus] ?? 1;
+  const regressions = candidate.evaluationReport.regressionSummary.regressions;
+  const gatePassed = candidate.gateResult.passed ? 1 : 0;
+  const gateScore = candidate.gateResult.overallScore;
+  const failToPass = candidate.evaluationReport.regressionSummary.failToPass;
+  const passRate = bench?.functionalPassRate ?? 0;
+
+  return (
+    gatePassed * 10000 -
+    regressions * 5000 +
+    valRank * 1000 +
+    passRate * 200 +
+    failToPass * 25 +
+    gateScore
+  );
+}
+
+export function rankTournamentCandidates<T extends TournamentCandidate>(candidates: T[]): T[] {
+  return [...candidates].sort(
+    (a, b) => scoreTournamentCandidate(b) - scoreTournamentCandidate(a)
+  );
+}
+
 export async function runAutonomousSelfEnhanceBatch(options: {
   cycles?: number;
+  tournamentCandidates?: number;
   stopAfterApplied?: number;
   deferGitHubPush?: boolean;
   commitMessage?: string;
@@ -681,6 +738,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
 
     const depContext = buildLocalDependencyContext(projectRoot, relPath);
     const learningContext = formatMutationLearningContext(relPath, projectRoot);
+    const intelligenceContext = formatIntelligenceContext(relPath, projectRoot);
     const crossRepoContext = formatCrossRepoLearningContext(projectRoot);
     let webSearchContext = '';
     const recentTargetFailure = historyEntries.find(
@@ -703,7 +761,7 @@ export async function runAutonomousSelfEnhanceBatch(options: {
         }
       }
     }
-    const contextHeader = [depContext, learningContext, crossRepoContext, webSearchContext]
+    const contextHeader = [depContext, learningContext, intelligenceContext, crossRepoContext, webSearchContext]
       .filter(Boolean)
       .join('\n\n');
 
@@ -732,9 +790,10 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       const fence = win.targetSlice.includes('```') ? '````' : '```';
 
       systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine running in SURGICAL_PATCH_MODE for DALEK CAAN.
+${CUSTOM_ENGINEERING_DIRECTIVE}
 The target file (${originalCode.length} chars, ${win.totalLines} lines) exceeds single-pass rewrite length.
 Inspect the provided section / window (${win.sectionLabels.join(', ')}) and return high-impact exact surgical search/replace hunks:
-- Prioritize transferring concrete architectural improvements, caching, bounded concurrency, retry/backoff resilience, error boundaries, dead-code removal, and clarity from CROSS-REPOSITORY INSIGHTS HARVESTED whenever present.
+- Prioritize transferring concrete architectural improvements, caching, bounded concurrency, retry/backoff resilience, error boundaries, dead-code removal, and clarity from COMPOUNDING BRAIN INTELLIGENCE and CROSS-REPOSITORY INSIGHTS HARVESTED whenever present.
 - Each "searchBlock" MUST appear VERBATIM and UNIQUELY in the SOURCE WINDOW below (include enough surrounding lines so it is unique).
 - Preserve all exported signatures, interfaces, type aliases, enum contracts, and valid syntax — never truncate or drop working behavior.
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
@@ -750,8 +809,9 @@ Inspect the provided section / window (${win.sectionLabels.join(', ')}) and retu
     } else {
       const fence = originalCode.includes('```') ? '````' : '```';
       systemPrompt = `You are the V1 Autonomous Self-Enhancement Engine for DALEK CAAN.
+${CUSTOM_ENGINEERING_DIRECTIVE}
 Analyze the provided repository file (${relPath}) and produce a high-impact upgrade that meaningfully elevates performance, resilience, clarity, or capability:
-- Actively apply concrete patterns from CROSS-REPOSITORY INSIGHTS HARVESTED (retry/backoff, caching, bounded concurrency, error boundaries, validation, cleaner decomposition, dead-code removal) whenever relevant.
+- Actively apply concrete patterns from COMPOUNDING BRAIN INTELLIGENCE and CROSS-REPOSITORY INSIGHTS HARVESTED (retry/backoff, caching, bounded concurrency, error boundaries, validation, cleaner decomposition, dead-code removal) whenever relevant.
 - For code files: preserve valid syntax and all existing exports, signatures, interfaces, type aliases, or enum contracts without truncation.
 - For config, workflow, dotfile, or documentation files: preserve valid format syntax while improving clarity, safety, or reliability (never insert // comments into JSON/YAML/Markdown).
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
@@ -840,10 +900,37 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       : undefined;
     const wenDirective = wenCategory ? `\n\n${buildWenDisruptionDirective(wenCategory)}` : '';
 
-    const llmRes = externalLlmAvailable
-      ? await callLlm({
-          systemPrompt: `${systemPrompt}\n\n${modeDirective}${wenDirective}\n\n${hallucinationDirective}`,
-          userPrompt,
+    const requestedTournament =
+      typeof options.tournamentCandidates === 'number' && Number.isFinite(options.tournamentCandidates)
+        ? Math.min(10, Math.max(1, Math.round(options.tournamentCandidates)))
+        : !dryRun && externalLlmAvailable && !wenCategory
+          ? 3
+          : 1;
+    const tournamentSize = externalLlmAvailable && !wenCategory ? requestedTournament : 1;
+
+    // Pre-generate baseline-only regression tests ONCE per file before tournament ranking
+    // so every candidate competes against the exact same unmodified-baseline test suite.
+    let llmTestCases: BehaviouralTestCase[] = [];
+    if (
+      externalLlmAvailable &&
+      !wenCategory &&
+      /\.(?:tsx?|jsx?)$/i.test(relPath) &&
+      !hasRuntimeModuleImports(originalCode) &&
+      /\bexport\s+(?:function|const)\s+[A-Za-z_$]/.test(originalCode) &&
+      (!dryRun || tournamentSize > 1)
+    ) {
+      try {
+        const testFence = originalCode.includes('```') ? '````' : '```';
+        const testGenRes = await callLlm({
+          systemPrompt: `You write deterministic regression test cases for the TypeScript/JavaScript module below based ONLY on its existing behavior.
+Return ONLY valid JSON:
+{
+  "testCases": [
+    { "name": "concise case description", "exportName": "exactExportedFunctionName", "args": [/* JSON values */], "expected": /* expected return value */ }
+  ]
+}
+Include up to 5 pure test cases for exported functions that DO NOT rely on external I/O, timers, network, or imports.`,
+          userPrompt: `FILE: ${relPath}\n\nBASELINE_SOURCE:\n${testFence}${fenceTag}\n${originalCode.slice(0, 12000)}\n${testFence}`,
           geminiApiKey,
           geminiModel,
           nvidiaApiKey,
@@ -852,104 +939,153 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           providerKeys,
           providerModels,
           customBaseUrl,
-          guidedJson,
-          maxTokens: scaledMaxTokens,
-          temperature: adaptiveTemp,
-          topP: adaptiveTopP,
-          skipFallback: !allowOfflineFallback,
-        })
-      : { text: '', provider: 'wEn Adversarial Engine', isFallback: true };
-
-    const llmUnavailable =
-      !llmRes.text || ((llmRes.isFallback || llmRes.provider === 'Dalek Brain') && !allowOfflineFallback);
-
-    if (llmUnavailable && !wenCategory) {
-      const isFallbackBlocked = Boolean(llmRes.isFallback || llmRes.provider === 'Dalek Brain');
-      if (!dryRun && !isFallbackBlocked) {
-        recordCrash('llm', `All external LLM providers failed for ${relPath}`, projectRoot);
+          maxTokens: 1024,
+          temperature: 0.1,
+          topP: 0.8,
+          skipFallback: true,
+        });
+        if (testGenRes.text && !testGenRes.isFallback) {
+          const parsedTests = parseLlmJsonResponse(testGenRes.text);
+          const candidateCases = sanitizeBehaviouralTestCases(parsedTests?.testCases);
+          llmTestCases = filterBaselinePassingTestCases(relPath, originalCode, candidateCases);
+        }
+      } catch {
+        // Test generation is best-effort; fallback remains honest structural validation.
       }
-      results.push({
-        filePath: relPath,
-        applied: false,
-        dryRun,
-        provider: llmRes.provider,
-        mutationMode,
-        analysis: isFallbackBlocked
-          ? 'External LLM unavailable; offline Dalek Brain fallback disabled for autonomous mutations.'
-          : 'No response from external LLM providers.',
-        skippedReason: isFallbackBlocked ? 'Offline fallback cannot apply mutations.' : undefined,
-        error: isFallbackBlocked ? undefined : 'External LLM unavailable.',
-      });
-      continue;
     }
 
-    let activeLlmRes = llmRes;
-    let analysis = wenCategory
-      ? `wEn (${wenCategory}) adversarial probe & V1 counter-patch cycle on ${relPath}.`
-      : 'Self-enhancement analysis completed.';
-    let proposedCode = originalCode;
-    let parsedRewriteOrPatch = false;
-    let patchCount = 0;
-
-    let parsed = llmUnavailable ? null : parseLlmJsonResponse(activeLlmRes.text || '');
+    const tournamentPool: Array<
+      TournamentCandidate & {
+        llmRes: { text: string | null; provider: string; isFallback?: boolean };
+        behaviouralBenchmark: ReturnType<typeof runSafeBehaviouralBenchmark>;
+      }
+    > = [];
+    let lastAttemptMeta: {
+      provider: string;
+      analysis: string;
+      parsedRewriteOrPatch: boolean;
+      patchFailReason?: string;
+      llmUnavailable?: boolean;
+      isFallbackBlocked?: boolean;
+    } | null = null;
     const minFencedLen = Math.max(80, originalCode.length * 0.65);
 
-    if (!llmUnavailable && !parsed && !activeLlmRes.isFallback) {
-      const fenced = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
-      if (fenced && fenced.length >= minFencedLen && fenced.trim() !== originalCode.trim()) {
-        proposedCode = fenced;
-        parsedRewriteOrPatch = true;
-        analysis = `${proposalMode.toUpperCase()} code mutation extracted from fenced output.`;
-      } else {
-        const retryRes = await callLlm({
-          systemPrompt: `${systemPrompt}\n\n${modeDirective}\n\n${hallucinationDirective}\n\nCRITICAL: Previous response was not valid JSON. Output ONLY a single valid JSON object matching the required schema with escaped newlines (\\n) and no <think> blocks.`,
-          userPrompt,
-          geminiApiKey,
-          geminiModel,
-          nvidiaApiKey,
-          nvidiaModel,
-          primaryProvider,
-          providerKeys,
-          providerModels,
-          customBaseUrl,
-          guidedJson,
-          maxTokens: 8192,
-          temperature: Math.min(adaptiveTemp, 0.35),
-          topP: 0.85,
-          skipFallback: !allowOfflineFallback,
-        });
-        if (retryRes.text && (!retryRes.isFallback || allowOfflineFallback)) {
-          activeLlmRes = retryRes;
-          parsed = parseLlmJsonResponse(retryRes.text);
+    const candidateModes: Array<ReturnType<typeof selectProposalMode>> = [
+      proposalMode,
+      'repair',
+      'graft',
+      'maintenance',
+      'novelty',
+      'removal',
+    ];
+    const tempOffsets = [0, 0.08, -0.06, 0.14, -0.1, 0.18, 0.04, 0.22, -0.14, 0.25];
+
+    for (let candIdx = 0; candIdx < tournamentSize; candIdx++) {
+      const candMode = candIdx === 0 ? proposalMode : candidateModes[candIdx % candidateModes.length];
+      const candModeDirective = candIdx === 0 ? modeDirective : getProposalModeDirective(candMode);
+      const candTemp = Math.min(1.2, Math.max(0.1, Number((adaptiveTemp + (tempOffsets[candIdx] ?? 0)).toFixed(2))));
+
+      const llmRes = externalLlmAvailable
+        ? await callLlm({
+            systemPrompt: `${systemPrompt}\n\n${candModeDirective}${wenDirective}\n\n${hallucinationDirective}`,
+            userPrompt,
+            geminiApiKey,
+            geminiModel,
+            nvidiaApiKey,
+            nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
+            guidedJson,
+            maxTokens: scaledMaxTokens,
+            temperature: candTemp,
+            topP: adaptiveTopP,
+            skipFallback: !allowOfflineFallback,
+          })
+        : { text: '', provider: 'wEn Adversarial Engine', isFallback: true };
+
+      const llmUnavailable =
+        !llmRes.text || ((llmRes.isFallback || llmRes.provider === 'Dalek Brain') && !allowOfflineFallback);
+
+      if (llmUnavailable && !wenCategory) {
+        const isFallbackBlocked = Boolean(llmRes.isFallback || llmRes.provider === 'Dalek Brain');
+        lastAttemptMeta = {
+          provider: llmRes.provider,
+          analysis: isFallbackBlocked
+            ? 'External LLM unavailable; offline Dalek Brain fallback disabled for autonomous mutations.'
+            : 'No response from external LLM providers.',
+          parsedRewriteOrPatch: false,
+          llmUnavailable: true,
+          isFallbackBlocked,
+        };
+        if (candIdx === 0 && tournamentPool.length === 0) break;
+        continue;
+      }
+
+      let activeLlmRes = llmRes;
+      let candAnalysis = wenCategory
+        ? `wEn (${wenCategory}) adversarial probe & V1 counter-patch cycle on ${relPath}.`
+        : 'Self-enhancement analysis completed.';
+      let candCode = originalCode;
+      let parsedRewriteOrPatch = false;
+      let candPatchCount = 0;
+
+      let parsed = llmUnavailable ? null : parseLlmJsonResponse(activeLlmRes.text || '');
+
+      if (!llmUnavailable && !parsed && !activeLlmRes.isFallback) {
+        const fenced = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
+        if (fenced && fenced.length >= minFencedLen && fenced.trim() !== originalCode.trim()) {
+          candCode = fenced;
+          parsedRewriteOrPatch = true;
+          candAnalysis = `${candMode.toUpperCase()} code mutation extracted from fenced output.`;
+        } else {
+          const retryRes = await callLlm({
+            systemPrompt: `${systemPrompt}\n\n${candModeDirective}\n\n${hallucinationDirective}\n\nCRITICAL: Previous response was not valid JSON. Output ONLY a single valid JSON object matching the required schema with escaped newlines (\\n) and no <think> blocks.`,
+            userPrompt,
+            geminiApiKey,
+            geminiModel,
+            nvidiaApiKey,
+            nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
+            guidedJson,
+            maxTokens: 8192,
+            temperature: Math.min(candTemp, 0.35),
+            topP: 0.85,
+            skipFallback: !allowOfflineFallback,
+          });
+          if (retryRes.text && (!retryRes.isFallback || allowOfflineFallback)) {
+            activeLlmRes = retryRes;
+            parsed = parseLlmJsonResponse(retryRes.text);
+          }
         }
       }
-    }
 
-    let llmTestCases: BehaviouralTestCase[] = [];
-
-    if (parsed) {
-      if (typeof parsed.analysis === 'string' && parsed.analysis.trim()) {
-        analysis = parsed.analysis.trim();
-      }
-      const hunks = Array.isArray(parsed.patches)
-        ? parsed.patches.filter(
-            (h): h is SurgicalPatchHunk =>
-              Boolean(
-                h &&
-                  typeof h === 'object' &&
-                  typeof (h as Record<string, unknown>).searchBlock === 'string' &&
-                  typeof (h as Record<string, unknown>).replaceBlock === 'string'
-              )
-          )
-        : [];
-      if (hunks.length > 0) {
-        let patchRes = applySurgicalPatches(originalCode, hunks);
-        if (!patchRes.ok && !wenCategory && externalLlmAvailable) {
-          // Bounded 1-shot repair retry feeding the exact unmatched-hunk diagnostic back to the model.
-          const repairFence = (patchTargetWindow?.targetSlice || originalCode).includes('```') ? '````' : '```';
-          const repairSource = patchTargetWindow ? patchTargetWindow.targetSlice : originalCode;
-          const repairRes = await callLlm({
-            systemPrompt: `You are repairing a failed surgical patch for ${relPath}.
+      if (parsed) {
+        if (typeof parsed.analysis === 'string' && parsed.analysis.trim()) {
+          candAnalysis = parsed.analysis.trim();
+        }
+        const hunks = Array.isArray(parsed.patches)
+          ? parsed.patches.filter(
+              (h): h is SurgicalPatchHunk =>
+                Boolean(
+                  h &&
+                    typeof h === 'object' &&
+                    typeof (h as Record<string, unknown>).searchBlock === 'string' &&
+                    typeof (h as Record<string, unknown>).replaceBlock === 'string'
+                )
+            )
+          : [];
+        if (hunks.length > 0) {
+          let patchRes = applySurgicalPatches(originalCode, hunks);
+          if (!patchRes.ok && !wenCategory && externalLlmAvailable) {
+            const repairFence = (patchTargetWindow?.targetSlice || originalCode).includes('```') ? '````' : '```';
+            const repairSource = patchTargetWindow ? patchTargetWindow.targetSlice : originalCode;
+            const repairRes = await callLlm({
+              systemPrompt: `You are repairing a failed surgical patch for ${relPath}.
 Your previous hunks failed validation:
 ${patchRes.failedReasons.join('\n')}
 
@@ -961,111 +1097,203 @@ Return ONLY valid JSON:
     { "searchBlock": "verbatim snippet copied directly from SOURCE", "replaceBlock": "improved replacement", "rationale": "why" }
   ]
 }`,
-            userPrompt: `FAILED_HUNKS:\n${JSON.stringify(hunks, null, 2).slice(0, 4000)}\n\nSOURCE:\n${repairFence}${fenceTag}\n${repairSource}\n${repairFence}`,
-            geminiApiKey,
-            geminiModel,
-            nvidiaApiKey,
-            nvidiaModel,
-            primaryProvider,
-            providerKeys,
-            providerModels,
-            customBaseUrl,
-            guidedJson,
-            maxTokens: 4096,
-            temperature: Math.min(adaptiveTemp, 0.2),
-            topP: 0.8,
-            skipFallback: !allowOfflineFallback,
-          });
-          if (repairRes.text && (!repairRes.isFallback || allowOfflineFallback)) {
-            const repairedParsed = parseLlmJsonResponse(repairRes.text);
-            const repairedHunks = Array.isArray(repairedParsed?.patches)
-              ? repairedParsed.patches.filter(
-                  (h): h is SurgicalPatchHunk =>
-                    Boolean(
-                      h &&
-                        typeof h === 'object' &&
-                        typeof (h as Record<string, unknown>).searchBlock === 'string' &&
-                        typeof (h as Record<string, unknown>).replaceBlock === 'string'
-                    )
-                )
-              : [];
-            if (repairedHunks.length > 0) {
-              const retryPatchRes = applySurgicalPatches(originalCode, repairedHunks);
-              if (retryPatchRes.ok) {
-                patchRes = retryPatchRes;
-                activeLlmRes = repairRes;
-                if (typeof repairedParsed?.analysis === 'string' && repairedParsed.analysis.trim()) {
-                  analysis = `${repairedParsed.analysis.trim()} [repaired after hunk mismatch]`;
+              userPrompt: `FAILED_HUNKS:\n${JSON.stringify(hunks, null, 2).slice(0, 4000)}\n\nSOURCE:\n${repairFence}${fenceTag}\n${repairSource}\n${repairFence}`,
+              geminiApiKey,
+              geminiModel,
+              nvidiaApiKey,
+              nvidiaModel,
+              primaryProvider,
+              providerKeys,
+              providerModels,
+              customBaseUrl,
+              guidedJson,
+              maxTokens: 4096,
+              temperature: Math.min(candTemp, 0.2),
+              topP: 0.8,
+              skipFallback: !allowOfflineFallback,
+            });
+            if (repairRes.text && (!repairRes.isFallback || allowOfflineFallback)) {
+              const repairedParsed = parseLlmJsonResponse(repairRes.text);
+              const repairedHunks = Array.isArray(repairedParsed?.patches)
+                ? repairedParsed.patches.filter(
+                    (h): h is SurgicalPatchHunk =>
+                      Boolean(
+                        h &&
+                          typeof h === 'object' &&
+                          typeof (h as Record<string, unknown>).searchBlock === 'string' &&
+                          typeof (h as Record<string, unknown>).replaceBlock === 'string'
+                      )
+                  )
+                : [];
+              if (repairedHunks.length > 0) {
+                const retryPatchRes = applySurgicalPatches(originalCode, repairedHunks);
+                if (retryPatchRes.ok) {
+                  patchRes = retryPatchRes;
+                  activeLlmRes = repairRes;
+                  if (typeof repairedParsed?.analysis === 'string' && repairedParsed.analysis.trim()) {
+                    candAnalysis = `${repairedParsed.analysis.trim()} [repaired after hunk mismatch]`;
+                  }
+                } else {
+                  patchRes = retryPatchRes;
                 }
-              } else {
-                patchRes = retryPatchRes;
               }
             }
           }
-        }
-        if (patchRes.ok) {
-          proposedCode = patchRes.patchedCode;
-          patchCount = patchRes.appliedCount;
-          parsedRewriteOrPatch = true;
-        } else if (!wenCategory) {
-          const failReason = `Surgical patch failed validation: ${patchRes.failedReasons.join('; ')}`;
-          if (!dryRun) {
-            recordFileTouchResult(relPath, false, Date.now(), projectRoot);
-            recordMutationOutcome(
-              {
-                filePath: relPath,
-                outcome: 'patch-failed',
-                provider: activeLlmRes.provider,
-                mutationMode,
-                proposalMode,
-                analysis,
-                reason: failReason,
-              },
-              projectRoot
-            );
+          if (patchRes.ok) {
+            candCode = patchRes.patchedCode;
+            candPatchCount = patchRes.appliedCount;
+            parsedRewriteOrPatch = true;
+          } else if (!wenCategory) {
+            lastAttemptMeta = {
+              provider: activeLlmRes.provider,
+              analysis: candAnalysis,
+              parsedRewriteOrPatch: false,
+              patchFailReason: `Surgical patch failed validation: ${patchRes.failedReasons.join('; ')}`,
+            };
+            continue;
           }
-          results.push({
-            filePath: relPath,
-            applied: false,
-            dryRun,
-            provider: activeLlmRes.provider,
-            mutationMode,
-            analysis,
-            skippedReason: failReason,
-          });
-          continue;
+        } else if (
+          typeof parsed.proposedCode === 'string' &&
+          parsed.proposedCode.trim() &&
+          (!useSurgicalPatch || parsed.proposedCode.trim().length >= Math.max(80, originalCode.length * 0.65))
+        ) {
+          candCode = parsed.proposedCode;
+          parsedRewriteOrPatch = true;
         }
-      } else if (
-        typeof parsed.proposedCode === 'string' &&
-        parsed.proposedCode.trim() &&
-        (!useSurgicalPatch || parsed.proposedCode.trim().length >= Math.max(80, originalCode.length * 0.65))
-      ) {
-        proposedCode = parsed.proposedCode;
-        parsedRewriteOrPatch = true;
+      } else if (!llmUnavailable && !parsedRewriteOrPatch) {
+        const fencedCode = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
+        if (fencedCode && fencedCode.length >= minFencedLen && fencedCode.trim() !== originalCode.trim()) {
+          candCode = fencedCode;
+          parsedRewriteOrPatch = true;
+          candAnalysis = `${candMode.toUpperCase()} code mutation extracted from fenced output.`;
+        } else {
+          candAnalysis = stripThinkingTags(activeLlmRes.text || '').slice(0, 400);
+        }
       }
-    } else if (!llmUnavailable && !parsedRewriteOrPatch) {
-      const fencedCode = extractCodeBlock(stripThinkingTags(activeLlmRes.text || ''));
-      if (fencedCode && fencedCode.length >= minFencedLen && fencedCode.trim() !== originalCode.trim()) {
-        proposedCode = fencedCode;
-        parsedRewriteOrPatch = true;
-        analysis = `${proposalMode.toUpperCase()} code mutation extracted from fenced output.`;
-      } else {
-        analysis = stripThinkingTags(activeLlmRes.text || '').slice(0, 400);
+
+      if ((!parsedRewriteOrPatch || candCode.trim() === originalCode.trim()) && !wenCategory) {
+        lastAttemptMeta = {
+          provider: activeLlmRes.provider,
+          analysis: candAnalysis,
+          parsedRewriteOrPatch,
+        };
+        continue;
+      }
+
+      const candGate = runGateChain({
+        filePath: relPath,
+        originalCode,
+        proposedCode: candCode,
+        policy: 'self',
+        bypass: bypassGateChain,
+      });
+      const candReport = buildEvaluationReportV2({
+        filePath: relPath,
+        originalCode,
+        proposedCode: candCode,
+        gateResult: candGate,
+        policy: 'self',
+        bypassV1Gate: bypassGateChain,
+      });
+      const candBench = runSafeBehaviouralBenchmark({
+        filePath: relPath,
+        originalCode,
+        proposedCode: candCode,
+        testCases: llmTestCases,
+      });
+      candReport.behaviouralBenchmark = candBench;
+
+      tournamentPool.push({
+        proposedCode: candCode,
+        analysis: candAnalysis,
+        provider: activeLlmRes.provider,
+        proposalMode: candMode,
+        patchCount: candPatchCount,
+        gateResult: candGate,
+        evaluationReport: candReport,
+        llmRes: activeLlmRes,
+        behaviouralBenchmark: candBench,
+      });
+
+      // Early stop once we have at least min(tournamentSize, 3) evaluations AND a clean `improved` winner.
+      if (
+        !wenCategory &&
+        candIdx + 1 >= Math.min(tournamentSize, 3) &&
+        candGate.passed &&
+        candReport.regressionSummary.regressions === 0 &&
+        candBench.validationStatus === 'improved' &&
+        candGate.overallScore >= 90
+      ) {
+        break;
       }
     }
 
-    if ((!parsedRewriteOrPatch || proposedCode.trim() === originalCode.trim()) && !wenCategory) {
+    if (tournamentPool.length === 0) {
+      if (lastAttemptMeta?.llmUnavailable && !wenCategory) {
+        if (!dryRun && !lastAttemptMeta.isFallbackBlocked) {
+          recordCrash('llm', `All external LLM providers failed for ${relPath}`, projectRoot);
+        }
+        results.push({
+          filePath: relPath,
+          applied: false,
+          dryRun,
+          provider: lastAttemptMeta.provider,
+          mutationMode,
+          analysis: lastAttemptMeta.analysis,
+          skippedReason: lastAttemptMeta.isFallbackBlocked ? 'Offline fallback cannot apply mutations.' : undefined,
+          error: lastAttemptMeta.isFallbackBlocked ? undefined : 'External LLM unavailable.',
+        });
+        continue;
+      }
+      if (lastAttemptMeta?.patchFailReason) {
+        if (!dryRun) {
+          recordFileTouchResult(relPath, false, Date.now(), projectRoot);
+          recordMutationOutcome(
+            {
+              filePath: relPath,
+              outcome: 'patch-failed',
+              provider: lastAttemptMeta.provider,
+              mutationMode,
+              proposalMode,
+              analysis: lastAttemptMeta.analysis,
+              reason: lastAttemptMeta.patchFailReason,
+            },
+            projectRoot
+          );
+          distillIntelligenceFromCycle(
+            {
+              filePath: relPath,
+              outcome: 'patch-failed',
+              proposalMode,
+              reason: lastAttemptMeta.patchFailReason,
+            },
+            projectRoot
+          );
+        }
+        results.push({
+          filePath: relPath,
+          applied: false,
+          dryRun,
+          provider: lastAttemptMeta.provider,
+          mutationMode,
+          analysis: lastAttemptMeta.analysis,
+          skippedReason: lastAttemptMeta.patchFailReason,
+        });
+        continue;
+      }
+      const noOpProvider = lastAttemptMeta?.provider || 'None';
+      const noOpAnalysis = lastAttemptMeta?.analysis || 'No actionable diff produced.';
       if (!dryRun) {
         recordFileTouchResult(relPath, false, Date.now(), projectRoot);
         recordMutationOutcome(
           {
             filePath: relPath,
             outcome: 'no-op',
-            provider: llmRes.provider,
+            provider: noOpProvider,
             mutationMode,
             proposalMode,
-            analysis,
-            reason: parsedRewriteOrPatch ? 'No-op rewrite' : 'Analysis-only response',
+            analysis: noOpAnalysis,
+            reason: lastAttemptMeta?.parsedRewriteOrPatch ? 'No-op rewrite' : 'Analysis-only response',
           },
           projectRoot
         );
@@ -1074,24 +1302,29 @@ Return ONLY valid JSON:
         filePath: relPath,
         applied: false,
         dryRun,
-        provider: activeLlmRes.provider,
+        provider: noOpProvider,
         mutationMode,
-        patchCount,
-        analysis,
-        skippedReason: parsedRewriteOrPatch
+        patchCount: 0,
+        analysis: noOpAnalysis,
+        skippedReason: lastAttemptMeta?.parsedRewriteOrPatch
           ? 'No-op mutation; saturation backoff incremented.'
-          : `${activeLlmRes.provider} returned analysis only (no ${useSurgicalPatch ? 'surgical patches' : 'code rewrite'}); skipped without gate penalty.`,
+          : `${noOpProvider} returned analysis only (no ${useSurgicalPatch ? 'surgical patches' : 'code rewrite'}); skipped without gate penalty.`,
       });
       continue;
     }
 
-    let gateResult = runGateChain({
-      filePath: relPath,
-      originalCode,
-      proposedCode,
-      policy: 'self',
-      bypass: bypassGateChain,
-    });
+    const rankedCandidates = rankTournamentCandidates(tournamentPool);
+    const winner = rankedCandidates[0];
+    const activeProposalMode = winner.proposalMode;
+    let activeLlmRes = winner.llmRes;
+    let analysis =
+      tournamentPool.length > 1
+        ? `${winner.analysis} [Tournament ${tournamentPool.length}x winner via ${activeProposalMode}]`
+        : winner.analysis;
+    let proposedCode = winner.proposedCode;
+    let patchCount = winner.patchCount;
+    let gateResult = winner.gateResult;
+    const tournamentCount = tournamentPool.length;
 
     if (wenCategory) {
       const hasDisruption =
@@ -1174,68 +1407,40 @@ Return ONLY valid JSON:
           projectRoot
         );
       }
+      distillIntelligenceFromCycle(
+        {
+          filePath: relPath,
+          outcome: 'wen-probe',
+          proposalMode: activeProposalMode,
+          hazardCategory: wenCategory || (patchOutcome.primaryCategory === 'mixed' ? 'reward-hacking' : patchOutcome.primaryCategory),
+          hazardPatterns: patchOutcome.neutralizedPatterns,
+          savedCounterPatch: true,
+          fixSummary: patchOutcome.patchSummary,
+        },
+        projectRoot
+      );
     }
 
-    // Independent regression test generation: separate call seeing ONLY originalCode (never proposedCode).
-    // Only tests that pass against the unmodified baseline are kept.
-    if (
-      !dryRun &&
-      externalLlmAvailable &&
-      !wenCategory &&
-      /\.(?:tsx?|jsx?)$/i.test(relPath) &&
-      !hasRuntimeModuleImports(originalCode) &&
-      !hasRuntimeModuleImports(proposedCode) &&
-      /\bexport\s+(?:function|const)\s+[A-Za-z_$]/.test(originalCode)
-    ) {
-      try {
-        const testFence = originalCode.includes('```') ? '````' : '```';
-        const testGenRes = await callLlm({
-          systemPrompt: `You write deterministic regression test cases for the TypeScript/JavaScript module below based ONLY on its existing behavior.
-Return ONLY valid JSON:
-{
-  "testCases": [
-    { "name": "concise case description", "exportName": "exactExportedFunctionName", "args": [/* JSON values */], "expected": /* expected return value */ }
-  ]
-}
-Include up to 5 pure test cases for exported functions that DO NOT rely on external I/O, timers, network, or imports.`,
-          userPrompt: `FILE: ${relPath}\n\nBASELINE_SOURCE:\n${testFence}${fenceTag}\n${originalCode.slice(0, 12000)}\n${testFence}`,
-          geminiApiKey,
-          geminiModel,
-          nvidiaApiKey,
-          nvidiaModel,
-          primaryProvider,
-          providerKeys,
-          providerModels,
-          customBaseUrl,
-          maxTokens: 1024,
-          temperature: 0.1,
-          topP: 0.8,
-          skipFallback: true,
-        });
-        if (testGenRes.text && !testGenRes.isFallback) {
-          const parsedTests = parseLlmJsonResponse(testGenRes.text);
-          const candidateCases = sanitizeBehaviouralTestCases(parsedTests?.testCases);
-          llmTestCases = filterBaselinePassingTestCases(relPath, originalCode, candidateCases);
-        }
-      } catch {
-        // Test generation is best-effort; fallback remains honest structural validation.
-      }
-    }
-
-    let evaluationReport = buildEvaluationReportV2({
-      filePath: relPath,
-      originalCode,
-      proposedCode,
-      gateResult,
-      policy: 'self',
-      bypassV1Gate: bypassGateChain,
-    });
-    let behaviouralBenchmark = runSafeBehaviouralBenchmark({
-      filePath: relPath,
-      originalCode,
-      proposedCode,
-      testCases: llmTestCases,
-    });
+    let evaluationReport =
+      wenCategory
+        ? buildEvaluationReportV2({
+            filePath: relPath,
+            originalCode,
+            proposedCode,
+            gateResult,
+            policy: 'self',
+            bypassV1Gate: bypassGateChain,
+          })
+        : winner.evaluationReport;
+    let behaviouralBenchmark =
+      wenCategory
+        ? runSafeBehaviouralBenchmark({
+            filePath: relPath,
+            originalCode,
+            proposedCode,
+            testCases: llmTestCases,
+          })
+        : winner.behaviouralBenchmark;
     evaluationReport.behaviouralBenchmark = behaviouralBenchmark;
 
     const hasRegression =
@@ -1264,11 +1469,20 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
             outcome: 'gate-blocked',
             provider: activeLlmRes.provider,
             mutationMode,
-            proposalMode,
+            proposalMode: activeProposalMode,
             patchCount,
             analysis,
             reason: gateReason,
             evaluationReport,
+          },
+          projectRoot
+        );
+        distillIntelligenceFromCycle(
+          {
+            filePath: relPath,
+            outcome: 'gate-blocked',
+            proposalMode: activeProposalMode,
+            reason: gateReason,
           },
           projectRoot
         );
@@ -1283,6 +1497,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
         analysis,
         gateResult,
         evaluationReport,
+        tournamentCandidatesEvaluated: tournamentCount,
         wenCategory,
         counterPatch,
         savedPatchId: counterPatch?.savedId,
@@ -1331,6 +1546,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
         analysis,
         gateResult,
         evaluationReport,
+        tournamentCandidatesEvaluated: tournamentCount,
         wenCategory,
         counterPatch,
         skippedReason: 'Dry-run mode: V1 gates passed without writing disk.',
@@ -1340,6 +1556,8 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
 
     const implementedIntoSystem: string[] = [];
     let tscWarning: string | undefined;
+    let repairedAfterTscError = false;
+    let repairedTscErrorSig = '';
 
     if (proposedCode.trim() !== originalCode.trim()) {
       options.onBeforeApply?.(relPath, originalCode);
@@ -1349,6 +1567,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
         let postTsc = collectTscDiagnostics(projectRoot);
         let diffCheck = evaluateDifferentialTsc(baselineTsc, postTsc, relPath);
         if (!diffCheck.ok) {
+          const failedTscOutput = diffCheck.output;
           // Immediately revert disk before running bounded 1-shot TypeScript repair retry.
           writeAtomic(absPath, originalCode);
 
@@ -1451,6 +1670,8 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
                     diffCheck = repDiff;
                     analysis = `${typeof repairedObj?.analysis === 'string' && repairedObj.analysis.trim() ? repairedObj.analysis.trim() : analysis} [repaired after tsc error]`;
                     repairedApplied = true;
+                    repairedAfterTscError = true;
+                    repairedTscErrorSig = failedTscOutput;
                   } else {
                     writeAtomic(absPath, originalCode);
                     diffCheck = repDiff;
@@ -1469,11 +1690,20 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
                 outcome: 'tsc-failed',
                 provider: activeLlmRes.provider,
                 mutationMode,
-                proposalMode,
+                proposalMode: activeProposalMode,
                 patchCount,
                 analysis,
                 reason: diffCheck.output,
                 evaluationReport,
+              },
+              projectRoot
+            );
+            distillIntelligenceFromCycle(
+              {
+                filePath: relPath,
+                outcome: 'tsc-failed',
+                proposalMode: activeProposalMode,
+                reason: diffCheck.output,
               },
               projectRoot
             );
@@ -1487,6 +1717,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
               analysis,
               gateResult,
               evaluationReport,
+              tournamentCandidatesEvaluated: tournamentCount,
               wenCategory,
               error: `Typecheck failed after write (reverted): ${diffCheck.output.slice(0, 220)}`,
             });
@@ -1500,10 +1731,12 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
       }
 
       recordFileTouchResult(relPath, true, Date.now(), projectRoot);
+      const outcomeKind =
+        behaviouralBenchmark.validationStatus === 'improved' ? 'improved' : 'applied';
       recordMutationOutcome(
         {
           filePath: relPath,
-          outcome: 'applied',
+          outcome: outcomeKind,
           applicationStatus: 'applied',
           validationStatus: behaviouralBenchmark.validationStatus,
           behaviouralScore:
@@ -1518,10 +1751,25 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
           evaluationConfidence: behaviouralBenchmark.testCaseCount > 0 ? 1 : 0.4,
           provider: activeLlmRes.provider,
           mutationMode,
-          proposalMode,
+          proposalMode: activeProposalMode,
           patchCount,
           analysis,
           evaluationReport,
+        },
+        projectRoot
+      );
+      distillIntelligenceFromCycle(
+        {
+          filePath: relPath,
+          outcome: outcomeKind,
+          validationStatus: behaviouralBenchmark.validationStatus,
+          proposalMode: activeProposalMode,
+          analysis,
+          repairedAfterError: repairedAfterTscError,
+          errorSignature: repairedTscErrorSig || undefined,
+          fixSummary: repairedAfterTscError
+            ? `Resolved TypeScript diagnostic on ${relPath} and passed differential tsc.`
+            : undefined,
         },
         projectRoot
       );
@@ -1539,6 +1787,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
         analysis,
         gateResult,
         evaluationReport,
+        tournamentCandidatesEvaluated: tournamentCount,
         skippedReason: 'No source diff produced (no disk change).',
       });
       continue;
@@ -1555,6 +1804,7 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
       analysis,
       gateResult,
       evaluationReport,
+      tournamentCandidatesEvaluated: tournamentCount,
       implementedIntoSystem,
       tscWarning,
     });
@@ -1565,6 +1815,22 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
     ) {
       break;
     }
+  }
+
+  let intelligenceSummary: BrainIntelligenceSummary | undefined;
+  try {
+    intelligenceSummary = getIntelligenceSummary(projectRoot);
+    if (!dryRun && (mutationsApplied > 0 || options.wenAdversarial)) {
+      const { loadIntelligencePlaybook, saveIntelligencePlaybook } = await import('./intelligence-store');
+      const latestPlaybook = loadIntelligencePlaybook(projectRoot);
+      const syncMeta = await syncIntelligenceToBrainSubstrate(latestPlaybook);
+      latestPlaybook.brainSubstrateVersion = syncMeta.version;
+      latestPlaybook.brainSubstrateDigest = syncMeta.digest;
+      saveIntelligencePlaybook(latestPlaybook, projectRoot);
+      intelligenceSummary = getIntelligenceSummary(projectRoot);
+    }
+  } catch {
+    // Non-critical telemetry refresh
   }
 
   const finishedAt = new Date().toISOString();
@@ -1618,10 +1884,13 @@ Include up to 5 pure test cases for exported functions that DO NOT rely on exter
     cyclesAttempted: results.length,
     mutationsApplied,
     savedCounterPatchesCount,
+    tournamentCandidates:
+      typeof options.tournamentCandidates === 'number' ? options.tournamentCandidates : undefined,
     dryRun,
     llmAvailable: externalLlmAvailable,
     integrityProbe,
     lineageSummary: getDgmLineageSummary(projectRoot),
+    intelligenceSummary,
     githubPushResult,
     results,
   };

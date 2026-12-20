@@ -8,6 +8,7 @@ import { dalekBrainChat } from '@/lib/dalek-brain';
 import { DALEK_CAAN_SYSTEM_PROMPT } from '@/lib/constants';
 import { scrubSectionMarkers } from '@/lib/v1/prompt-scrub';
 import { resolveGithubToken } from '@/lib/v1/token-vault';
+import { formatIntelligenceContext } from '@/lib/v1/intelligence-store';
 import {
   buildHallucinationPromptDirective,
   hallucinationToTemperature,
@@ -357,12 +358,13 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
     const setupComplete = stateObj.setupComplete === true;
     const evolutionCycle = typeof stateObj.evolutionCycle === 'number' ? stateObj.evolutionCycle : 0;
     const contextInfo = `State: ${setupComplete ? 'OPERATIONAL' : 'SETUP'} | Cycle: ${evolutionCycle} | Repo: ${owner || 'unknown'}/${repo || 'unknown'} | Branch: ${branch || 'unknown'}`;
+    const intelligenceContext = formatIntelligenceContext('');
     const customDirective =
       typeof customSystemPrompt === 'string' && customSystemPrompt.trim()
         ? `\n\nOPERATOR CHAT DIRECTIVE:\n${scrubSectionMarkers(customSystemPrompt.trim().slice(0, 1500))}`
         : '';
 
-    const enhancedSystemPrompt = `${DALEK_CAAN_SYSTEM_PROMPT}${customDirective}\n\n${hallucinationDirective}\n\n${contextInfo}${systemContext ? `\n\n${systemContext}` : ''}${webSearchContext}`;
+    const enhancedSystemPrompt = `${DALEK_CAAN_SYSTEM_PROMPT}${customDirective}\n\n${hallucinationDirective}\n\n${contextInfo}${intelligenceContext ? `\n\n${intelligenceContext}` : ''}${systemContext ? `\n\n${systemContext}` : ''}${webSearchContext}`;
 
     const mergedKeys = {
       ...stateKeys,

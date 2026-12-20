@@ -97,6 +97,7 @@ const ENHANCEMENT_FILES = [
   'src/lib/v1/self-improve-proof.ts',
   'src/lib/v1/behavioural-evaluator.ts',
   'src/lib/v1/web-search.ts',
+  'src/lib/v1/intelligence-store.ts',
   'src/lib/v1/__tests__/v1-core.test.ts',
   'vitest.config.ts',
   'package.json',

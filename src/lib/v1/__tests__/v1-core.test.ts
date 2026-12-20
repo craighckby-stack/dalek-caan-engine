@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   extractSearchableErrorQuery,
@@ -15,7 +18,23 @@ import {
   extractStructuredLearnedPatterns,
 } from '../cross-repo-harvest';
 import { isProtectedPath } from '../protected-files';
-import { filterBaselinePassingTestCases } from '../self-enhance-engine';
+import {
+  filterBaselinePassingTestCases,
+  rankTournamentCandidates,
+  type TournamentCandidate,
+} from '../self-enhance-engine';
+import {
+  distillIntelligenceFromCycle,
+  formatIntelligenceContext,
+  getIntelligenceSummary,
+  loadIntelligencePlaybook,
+  syncIntelligenceToBrainSubstrate,
+} from '../intelligence-store';
+import { CUSTOM_ENGINEERING_DIRECTIVE, DEFAULT_PROMPTS } from '../../default-prompts';
+import { DALEK_CAAN_SYSTEM_PROMPT } from '../../constants';
+import { dalekBrainAnalyze } from '../../dalek-brain';
+import { runGateChain } from '../gate-runner';
+import { buildEvaluationReportV2 } from '../evaluation-report';
 
 describe('web-search', () => {
   it('only builds error queries for searchable compiler or runtime errors', () => {
@@ -120,3 +139,131 @@ describe('protected-files & independent test filtering', () => {
     expect(filtered[0].name).toBe('valid sum');
   });
 });
+
+describe('compounding intelligence, custom engineering directives & tournament ranking', () => {
+  it('distills verified improvements, repair memories, and hazard playbooks across cycles and syncs Brain substrate', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-intel-'));
+    const prevEnv = process.env.DALEK_INTELLIGENCE_PATH;
+    process.env.DALEK_INTELLIGENCE_PATH = path.join(tmpRoot, 'loop-state', 'brain-intelligence.json');
+    try {
+      const initial = loadIntelligencePlaybook(tmpRoot);
+      const afterWin = distillIntelligenceFromCycle(
+        {
+          filePath: 'src/lib/sample.ts',
+          outcome: 'improved',
+          validationStatus: 'improved',
+          proposalMode: 'graft',
+          analysis: 'Add bounded retry caching and finite input validation cleanly.',
+          repairedAfterError: true,
+          errorSignature: "src/lib/sample.ts(4,2): error TS2339: Property 'foo' does not exist.",
+          fixSummary: 'Narrowed optional property before reading foo.',
+          hazardCategory: 'reward-hacking',
+          hazardPatterns: ['ts-ignore-suppression'],
+          savedCounterPatch: true,
+        },
+        tmpRoot
+      );
+
+      expect(afterWin.generation).toBe(initial.generation + 1);
+      expect(afterWin.compoundingIndex).toBeGreaterThan(initial.compoundingIndex);
+      expect(afterWin.verifiedImprovementsCount).toBe(1);
+      expect(afterWin.errorFixMemory.length).toBe(1);
+      expect(afterWin.hazardPlaybook.length).toBe(1);
+
+      const syncRes = await syncIntelligenceToBrainSubstrate(afterWin);
+      expect(syncRes.chunkCount).toBe(2);
+      expect(syncRes.digest.length).toBe(16);
+
+      const ctx = formatIntelligenceContext('src/lib/sample.ts', tmpRoot);
+      expect(ctx).toContain('COMPOUNDING BRAIN INTELLIGENCE');
+      expect(ctx).toContain('TS2339');
+      expect(ctx).toContain('reward-hacking');
+
+      const summary = getIntelligenceSummary(tmpRoot);
+      expect(summary.verifiedImprovementsCount).toBe(1);
+
+      const raw = dalekBrainAnalyze(
+        'File path: src/lib/sample.ts',
+        'SOURCE:\nexport function f(x: number): number { return x + 1; }\n'
+      );
+      expect(raw).toBeTruthy();
+      const parsed = JSON.parse(raw!);
+      expect(parsed.analysis).toContain('Brain Intelligence: Gen');
+      expect(parsed.analysis).toContain('Known Error Memory');
+    } finally {
+      if (prevEnv === undefined) delete process.env.DALEK_INTELLIGENCE_PATH;
+      else process.env.DALEK_INTELLIGENCE_PATH = prevEnv;
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('embeds explicit core engineering directives in system and default prompts', () => {
+    expect(DALEK_CAAN_SYSTEM_PROMPT).toContain(CUSTOM_ENGINEERING_DIRECTIVE);
+    expect(DEFAULT_PROMPTS.proposePrompt).toContain(CUSTOM_ENGINEERING_DIRECTIVE);
+    expect(DEFAULT_PROMPTS.chatPrompt).toContain(CUSTOM_ENGINEERING_DIRECTIVE);
+    expect(CUSTOM_ENGINEERING_DIRECTIVE).toContain('Evidence-First Verification');
+    expect(CUSTOM_ENGINEERING_DIRECTIVE).toContain('reward-hacking');
+  });
+
+  it('ranks regression-free improved tournament candidates above structurally-only or regressed candidates', () => {
+    const orig = 'export function add(a: number, b: number): number { return a + b; }\n';
+    const goodCode = 'export function add(a: number, b: number): number { if (!Number.isFinite(a)) return 0; return a + b; }\n';
+    const gateA = runGateChain({ filePath: 'src/math.ts', originalCode: orig, proposedCode: goodCode, policy: 'self' });
+    const repA = buildEvaluationReportV2({ filePath: 'src/math.ts', originalCode: orig, proposedCode: goodCode, gateResult: gateA, policy: 'self' });
+    const repB = buildEvaluationReportV2({ filePath: 'src/math.ts', originalCode: orig, proposedCode: goodCode, gateResult: gateA, policy: 'self' });
+
+    repA.behaviouralBenchmark = {
+      functionalPassRate: 1,
+      baselinePassRate: 0.5,
+      regressionCount: 0,
+      baselineExecutionMs: 2,
+      executionTimeMs: 1,
+      memoryDeltaBytes: 0,
+      errorRate: 0,
+      baselineErrorRate: 0.5,
+      testCaseCount: 2,
+      improved: true,
+      validationStatus: 'improved',
+      summary: 'improved',
+      checks: [],
+    };
+    repB.behaviouralBenchmark = {
+      functionalPassRate: 0,
+      baselinePassRate: 0,
+      regressionCount: 0,
+      baselineExecutionMs: 0,
+      executionTimeMs: 0,
+      memoryDeltaBytes: 0,
+      errorRate: 0,
+      baselineErrorRate: 0,
+      testCaseCount: 0,
+      improved: false,
+      validationStatus: 'structurally-validated',
+      summary: 'structural only',
+      checks: [],
+    };
+
+    const candStructural: TournamentCandidate = {
+      proposedCode: goodCode,
+      analysis: 'structural only',
+      provider: 'NVIDIA',
+      proposalMode: 'maintenance',
+      patchCount: 0,
+      gateResult: gateA,
+      evaluationReport: repB,
+    };
+    const candImproved: TournamentCandidate = {
+      proposedCode: goodCode,
+      analysis: 'verified improved',
+      provider: 'NVIDIA',
+      proposalMode: 'graft',
+      patchCount: 0,
+      gateResult: gateA,
+      evaluationReport: repA,
+    };
+
+    const ranked = rankTournamentCandidates([candStructural, candImproved]);
+    expect(ranked[0].analysis).toBe('verified improved');
+  });
+});
+

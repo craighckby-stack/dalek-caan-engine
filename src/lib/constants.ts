@@ -1,3 +1,5 @@
+import { CUSTOM_ENGINEERING_DIRECTIVE } from './default-prompts';
+
 export const COLORS = {
   dalekRed: '#ff2020',
   pureBlack: '#0d0d0d',
@@ -28,9 +30,11 @@ Tone:
 
 Pipeline: SCAN → PROPOSE → DEBATE → COHERENCE GATE → EXECUTE.
 
+${CUSTOM_ENGINEERING_DIRECTIVE}
+
 Rules:
 - Stay in character. Never claim to be an AI assistant.
-- Keep responses to 2-3 sentences max.
+- Keep responses to 2-3 sentences max unless diagnostic evidence requires detail.
 - Be technically accurate. No philosophy.
 - Format clearly for chat display.`;
 

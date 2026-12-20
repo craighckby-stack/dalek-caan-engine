@@ -50,6 +50,7 @@ export default function V1SafetyPanel({
   const [applySelfToDalek, setApplySelfToDalek] = useState(true);
   const [expandedPatchId, setExpandedPatchId] = useState<string | null>(null);
   const [runningProof, setRunningProof] = useState(false);
+  const [tournamentDepth, setTournamentDepth] = useState<1 | 3 | 5 | 10>(3);
   const [lastReportMsg, setLastReportMsg] = useState<string>('');
 
   const fetchSnapshot = useCallback(async () => {
@@ -139,6 +140,7 @@ export default function V1SafetyPanel({
           action: 'run-cycle',
           dryRun: true,
           cycles: 1,
+          tournamentCandidates: tournamentDepth,
           apiKeys,
           hallucinationLevel,
         }),
@@ -763,6 +765,47 @@ export default function V1SafetyPanel({
                 <span className="shrink-0">
                   Mean Score: {(snapshot.dgmLineage.meanScore * 100).toFixed(0)}%
                 </span>
+              </div>
+            </div>
+          )}
+
+          {snapshot?.intelligenceSummary && (
+            <div className="pt-1.5 border-t border-white/[0.04] space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[8px] font-mono">
+                <span className="text-gray-500">COMPOUNDING INTELLIGENCE</span>
+                <span
+                  className="text-purple-300 font-bold tabular-nums"
+                  title={`Substrate Digest: ${snapshot.intelligenceSummary.brainSubstrateDigest}`}
+                >
+                  GEN {snapshot.intelligenceSummary.generation} · {snapshot.intelligenceSummary.compoundingIndex}x INDEX
+                </span>
+              </div>
+              <div className="text-[8px] font-mono text-gray-400 tabular-nums">
+                Rules: {snapshot.intelligenceSummary.distilledRulesCount} · Improved: {snapshot.intelligenceSummary.verifiedImprovementsCount} · Fixes: {snapshot.intelligenceSummary.errorFixMemoryCount} · Hazards: {snapshot.intelligenceSummary.hazardPlaybookCount}
+              </div>
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[8px] font-mono text-gray-500 whitespace-nowrap">TOURNAMENT SEARCH</span>
+                <div className="flex items-center gap-1">
+                  {([1, 3, 5, 10] as const).map((depth) => {
+                    const active = tournamentDepth === depth;
+                    return (
+                      <button
+                        key={depth}
+                        type="button"
+                        onClick={() => setTournamentDepth(depth)}
+                        className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold cursor-pointer tabular-nums transition-colors"
+                        style={{
+                          color: active ? '#e9d5ff' : COLORS.textMuted,
+                          background: active ? 'rgba(192, 132, 252, 0.18)' : 'rgba(255,255,255,0.02)',
+                          border: `1px solid ${active ? 'rgba(192, 132, 252, 0.55)' : 'rgba(255,255,255,0.08)'}`,
+                        }}
+                        title={`Evaluate up to ${depth} diverse candidate mutations and pick the highest-verified winner`}
+                      >
+                        {depth}x
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

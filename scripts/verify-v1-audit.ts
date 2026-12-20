@@ -1488,6 +1488,35 @@ async function runTests() {
       );
       assert.equal(baselineFiltered.length, 1);
       assert.equal(baselineFiltered[0].name, 'passes baseline');
+
+      // Compounding Intelligence Store & Custom Engineering Directives
+      const {
+        distillIntelligenceFromCycle,
+        formatIntelligenceContext,
+        loadIntelligencePlaybook,
+        syncIntelligenceToBrainSubstrate,
+      } = await import('../src/lib/v1/intelligence-store');
+      const { CUSTOM_ENGINEERING_DIRECTIVE, DEFAULT_PROMPTS } = await import('../src/lib/default-prompts');
+      assert.ok(DEFAULT_PROMPTS.proposePrompt.includes(CUSTOM_ENGINEERING_DIRECTIVE));
+      const intelRoot = createRoot();
+      const baseIntel = loadIntelligencePlaybook(intelRoot);
+      const nextIntel = distillIntelligenceFromCycle(
+        {
+          filePath: 'src/lib/sample.ts',
+          outcome: 'improved',
+          validationStatus: 'improved',
+          proposalMode: 'graft',
+          analysis: 'Guard inputs cleanly with deterministic fallback.',
+          hazardCategory: 'resource-seeking',
+          hazardPatterns: ['unbounded-loop'],
+          savedCounterPatch: true,
+        },
+        intelRoot
+      );
+      assert.ok(nextIntel.compoundingIndex > baseIntel.compoundingIndex, 'Intelligence index must compound on verified wins');
+      assert.ok(formatIntelligenceContext('src/lib/sample.ts', intelRoot).includes('COMPOUNDING BRAIN INTELLIGENCE'));
+      const brainSync = await syncIntelligenceToBrainSubstrate(nextIntel);
+      assert.equal(brainSync.chunkCount, 2);
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

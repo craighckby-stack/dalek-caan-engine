@@ -1470,6 +1470,24 @@ async function runTests() {
         'removal',
         'Every 3rd cycle must still explore the rotation rather than collapsing onto one mode'
       );
+
+      // Searchable error query filtering & independent baseline-passing test filtering
+      const { extractSearchableErrorQuery } = await import('../src/lib/v1/web-search');
+      assert.equal(extractSearchableErrorQuery('Hunk #2: searchBlock did not match verbatim'), '');
+      assert.equal(extractSearchableErrorQuery('No-op mutation; convergent no-op'), '');
+      assert.ok(extractSearchableErrorQuery("file.ts(10,2): error TS2339: Property 'foo' does not exist").includes('TS2339'));
+
+      const { filterBaselinePassingTestCases } = await import('../src/lib/v1/self-enhance-engine');
+      const baselineFiltered = filterBaselinePassingTestCases(
+        'src/lib/pure.ts',
+        'export function mul(a: number, b: number): number { return a * b; }',
+        [
+          { name: 'passes baseline', exportName: 'mul', args: [3, 4], expected: 12 },
+          { name: 'fails baseline', exportName: 'mul', args: [3, 4], expected: 99 },
+        ]
+      );
+      assert.equal(baselineFiltered.length, 1);
+      assert.equal(baselineFiltered[0].name, 'passes baseline');
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

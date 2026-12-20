@@ -24,7 +24,7 @@ import {
 import { buildEvaluationReportV2 } from '@/lib/v1/evaluation-report';
 import {
   autoSearchWeb,
-  buildSearchQueryFromContext,
+  extractSearchableErrorQuery,
   formatWebSearchContext,
 } from '@/lib/v1/web-search';
 import type { V1CounterPatchSummary, WenDisruptionCategory } from '@/lib/types';
@@ -242,13 +242,9 @@ export async function POST(req: NextRequest) {
 
     let webSearchContextStr = '';
     const enableWebSearch = (body as { enableWebSearch?: unknown }).enableWebSearch !== false;
-    if (enableWebSearch && !genesisMode) {
-      const latestErr =
-        validRejections.length > 0 ? String(validRejections[0].reason || '') : undefined;
-      const searchQuery = buildSearchQueryFromContext({
-        filePath,
-        errorText: latestErr,
-      });
+    if (enableWebSearch && !genesisMode && validRejections.length > 0) {
+      const latestErr = String(validRejections[0].reason || '');
+      const searchQuery = extractSearchableErrorQuery(latestErr);
       if (searchQuery) {
         const searchHits = await autoSearchWeb(searchQuery, {
           maxResults: 3,

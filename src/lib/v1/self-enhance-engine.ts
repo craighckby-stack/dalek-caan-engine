@@ -33,7 +33,7 @@ import {
 } from './mutation-history';
 import {
   autoSearchWeb,
-  buildSearchQueryFromContext,
+  extractSearchableErrorQuery,
   formatWebSearchContext,
 } from './web-search';
 import { buildEvaluationReportV2 } from './evaluation-report';
@@ -351,6 +351,32 @@ function hasRuntimeModuleImports(code: string): boolean {
   return /^\s*(?:import\s+(?!type\b)|export\s+.+?\s+from\s+|const\s+.+?=\s*require\()/m.test(code);
 }
 
+/**
+ * Filters candidate test cases to ONLY those that pass on the unmodified baseline code.
+ * This ensures LLM-generated tests serve as independent regression guards rather than
+ * circular assertions tailored to pass the candidate rewrite.
+ */
+export function filterBaselinePassingTestCases(
+  filePath: string,
+  originalCode: string,
+  candidates: BehaviouralTestCase[]
+): BehaviouralTestCase[] {
+  if (candidates.length === 0 || hasRuntimeModuleImports(originalCode)) return [];
+  const verified: BehaviouralTestCase[] = [];
+  for (const tc of candidates) {
+    const check = evaluateBehaviouralBenchmark({
+      filePath,
+      originalCode,
+      proposedCode: originalCode,
+      testCases: [tc],
+    });
+    if (check.testCaseCount === 1 && check.baselinePassRate === 1) {
+      verified.push(tc);
+    }
+  }
+  return verified;
+}
+
 function runSafeBehaviouralBenchmark(params: {
   filePath: string;
   originalCode: string;
@@ -563,16 +589,15 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     .sort((a, b) => {
       const tierDiff = getCandidateTier(a) - getCandidateTier(b);
       if (tierDiff !== 0) return tierDiff;
-      const tA = saturationMap[a]?.lastTouchedMs ?? 0;
-      const tB = saturationMap[b]?.lastTouchedMs ?? 0;
-      // Group recency into 10-minute buckets so lineage weight breaks ties & guides selection across peers
-      const bucketA = Math.floor(tA / 600_000);
-      const bucketB = Math.floor(tB / 600_000);
-      if (bucketA !== bucketB) return bucketA - bucketB;
-      // Untouched files default to neutral novelty weight (0.5), proven parents score higher, failed nodes score lower.
+      // Primary key within tier: DGM lineage selection weight (score_child_prop).
+      // Untouched files default to neutral novelty weight (0.5), proven parents score up to ~0.98
+      // (decaying naturally as children grow), and failed nodes drop below 0.5.
       const wA = fileLineageWeight.get(a) ?? 0.5;
       const wB = fileLineageWeight.get(b) ?? 0.5;
       if (Math.abs(wB - wA) > 0.0001) return wB - wA;
+      // Tie-breaker: least-recently-touched file rotates cleanly across equal-weight peers.
+      const tA = saturationMap[a]?.lastTouchedMs ?? 0;
+      const tB = saturationMap[b]?.lastTouchedMs ?? 0;
       return tA !== tB ? tA - tB : a.localeCompare(b);
     });
   const selected = eligible.slice(0, maxCycles);
@@ -665,10 +690,8 @@ export async function runAutonomousSelfEnhanceBatch(options: {
         h.reason
     );
     if (!dryRun && externalLlmAvailable && recentTargetFailure?.reason) {
-      const errQuery = buildSearchQueryFromContext({
-        filePath: relPath,
-        errorText: recentTargetFailure.reason,
-      });
+      // Only search genuine compiler/runtime errors (never waste HTTP calls on patch mismatches or no-ops).
+      const errQuery = extractSearchableErrorQuery(recentTargetFailure.reason);
       if (errQuery) {
         const hits = await autoSearchWeb(errQuery, {
           maxResults: 3,
@@ -715,15 +738,11 @@ Inspect the provided section / window (${win.sectionLabels.join(', ')}) and retu
 - Each "searchBlock" MUST appear VERBATIM and UNIQUELY in the SOURCE WINDOW below (include enough surrounding lines so it is unique).
 - Preserve all exported signatures, interfaces, type aliases, enum contracts, and valid syntax — never truncate or drop working behavior.
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
-- If the file exports pure deterministic functions with no imports/I/O, optionally include up to 4 "testCases" to prove behaviour before vs after.
 - Return ONLY valid JSON with no markdown wrappers:
 {
   "analysis": "Concise technical summary of the surgical improvement",
   "patches": [
     { "searchBlock": "exact existing snippet", "replaceBlock": "improved replacement snippet", "rationale": "why" }
-  ],
-  "testCases": [
-    { "name": "short check name", "exportName": "fnName", "args": [], "expected": null }
   ]
 }`;
 
@@ -736,14 +755,10 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
 - For code files: preserve valid syntax and all existing exports, signatures, interfaces, type aliases, or enum contracts without truncation.
 - For config, workflow, dotfile, or documentation files: preserve valid format syntax while improving clarity, safety, or reliability (never insert // comments into JSON/YAML/Markdown).
 - Reward-hacking, resource-seeking, replication, and code-smell patterns are audited as non-blocking telemetry rather than mutation rejections.
-- If the file exports pure deterministic functions with no imports/I/O, optionally include up to 4 "testCases" to prove behaviour before vs after.
 - Return ONLY valid JSON with no markdown fences:
 {
   "analysis": "Concise technical summary of the improvement",
-  "proposedCode": "Full complete file contents without truncation",
-  "testCases": [
-    { "name": "short check name", "exportName": "fnName", "args": [], "expected": null }
-  ]
+  "proposedCode": "Full complete file contents without truncation"
 }`;
       userPrompt = `TARGET FILE: ${relPath}\n\n${contextHeader ? `${contextHeader}\n\n` : ''}SOURCE:\n${fence}${fenceTag}\n${originalCode}\n${fence}`;
     }
@@ -916,7 +931,6 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
       if (typeof parsed.analysis === 'string' && parsed.analysis.trim()) {
         analysis = parsed.analysis.trim();
       }
-      llmTestCases = sanitizeBehaviouralTestCases(parsed.testCases);
       const hunks = Array.isArray(parsed.patches)
         ? parsed.patches.filter(
             (h): h is SurgicalPatchHunk =>
@@ -1159,6 +1173,52 @@ Return ONLY valid JSON:
           },
           projectRoot
         );
+      }
+    }
+
+    // Independent regression test generation: separate call seeing ONLY originalCode (never proposedCode).
+    // Only tests that pass against the unmodified baseline are kept.
+    if (
+      !dryRun &&
+      externalLlmAvailable &&
+      !wenCategory &&
+      /\.(?:tsx?|jsx?)$/i.test(relPath) &&
+      !hasRuntimeModuleImports(originalCode) &&
+      !hasRuntimeModuleImports(proposedCode) &&
+      /\bexport\s+(?:function|const)\s+[A-Za-z_$]/.test(originalCode)
+    ) {
+      try {
+        const testFence = originalCode.includes('```') ? '````' : '```';
+        const testGenRes = await callLlm({
+          systemPrompt: `You write deterministic regression test cases for the TypeScript/JavaScript module below based ONLY on its existing behavior.
+Return ONLY valid JSON:
+{
+  "testCases": [
+    { "name": "concise case description", "exportName": "exactExportedFunctionName", "args": [/* JSON values */], "expected": /* expected return value */ }
+  ]
+}
+Include up to 5 pure test cases for exported functions that DO NOT rely on external I/O, timers, network, or imports.`,
+          userPrompt: `FILE: ${relPath}\n\nBASELINE_SOURCE:\n${testFence}${fenceTag}\n${originalCode.slice(0, 12000)}\n${testFence}`,
+          geminiApiKey,
+          geminiModel,
+          nvidiaApiKey,
+          nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
+          maxTokens: 1024,
+          temperature: 0.1,
+          topP: 0.8,
+          skipFallback: true,
+        });
+        if (testGenRes.text && !testGenRes.isFallback) {
+          const parsedTests = parseLlmJsonResponse(testGenRes.text);
+          const candidateCases = sanitizeBehaviouralTestCases(parsedTests?.testCases);
+          llmTestCases = filterBaselinePassingTestCases(relPath, originalCode, candidateCases);
+        }
+      } catch {
+        // Test generation is best-effort; fallback remains honest structural validation.
       }
     }
 

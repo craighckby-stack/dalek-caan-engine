@@ -10,7 +10,7 @@ A TypeScript, Next.js, and Tailwind CSS control plane for AI-assisted repository
 
 ### A. Multi-Provider LLM Pipeline (`src/lib/llm-provider.ts`, `src/lib/nvidia.ts`, `src/lib/gemini.ts`)
 - **Primary & Fallback Routing**: Routes requests to NVIDIA NIM (`nvidia/nemotron-3.5-bolt-e4b` or configured model) first when available, falling back to `@google/genai` Gemini models (`gemini-4-hydrogen` → `gemini-3.5-flash-lite`) or optional configured providers.
-- **Anti-Truncation Generation Guards**: Scales output token budgets cleanly (`>= 4096`), caps single-pass full rewrites at `3000` characters (preferring surgical `searchBlock`/`replaceBlock` patches on larger files), and runs a structured anti-truncation/syntax repair pass if a proposal is truncated or malformed.
+- **Anti-Truncation Generation Guards**: Scales output token budgets cleanly (`>= 4096`), caps single-pass full rewrites at `6000` characters in `self-enhance-engine.ts` (`3000` in `/api/evolution/propose`, preferring surgical `searchBlock`/`replaceBlock` patches on larger files), and runs a structured anti-truncation/syntax repair pass if a proposal is truncated or malformed.
 - **Stage-Graded Sampling (`src/lib/v1/temperature.ts`)**: Maps the `0–100%` exploration slider across `CONSERVATIVE`, `ADAPTIVE`, `CHAOTIC`, and `OVERDRIVE` regimes with bounded stagnation bumps.
 
 ### B. Safety, Persistence & Differential Rollback (`src/lib/v1/safety-state.ts`, `src/lib/v1/self-enhance-engine.ts`)
@@ -22,11 +22,11 @@ A TypeScript, Next.js, and Tailwind CSS control plane for AI-assisted repository
 
 ### C. Deterministic Gate Chain & Shared Pre-Commit Firewall (`src/lib/v1/gate-runner.ts`, `src/lib/v1/commit-guard.ts`)
 Every generated mutation and GitHub commit passes through deterministic verification gates:
-1. **Protected Files Gate (`protected-files.ts`)**: Safeguards core `src/lib/v1/` modules, `.env*` secrets, and local SQLite databases during autonomous self-enhancement.
+1. **Protected Files Gate (`protected-files.ts`)**: Always blocks `.env*` secrets (except `.env.example`/`.sample`/`.template`) and local SQLite `.db`/`.sqlite` files. By design, `PROTECTED_FILES`, `PROTECTED_PREFIXES`, and `SCAFFOLDING_PROTECTED_PATHS` are currently empty so autonomous self-enhancement can evolve `src/lib/v1/` modules directly.
 2. **Mutation Guard & Adversarial Telemetry (`mutation-guard.ts`, `wen-disruption.ts`, `counter-patch.ts`)**:
    - **Blocking Security & Integrity Rules**: Rejects newly introduced unsafe execution/XSS/destructive tokens (`eval`, `new Function`, `rm -rf`, `dangerouslySetInnerHTML`, `document.write`, `innerHTML`), credential harvesting, safety-lock tampering, and convergent micro-churn no-ops.
    - **Non-Blocking Hazard Auditing (`wEn` Red-Team Vectors)**: Audits and neutralizes Reward Hacking, Resource Seeking, and Replication patterns via V1 counter-patches (`counter-patch-store.ts`) and immune signatures (`src/lib/v1-immune-signatures.ts`).
-3. **Secret Scaaner (`secret-scan.ts`)**: Blocks newly introduced API keys, GitHub PATs, private keys, and sensitive credentials across diffs and commit messages.
+3. **Secret Scanner (`secret-scan.ts`)**: Blocks newly introduced API keys, GitHub PATs, private keys, and sensitive credentials across diffs and commit messages.
 4. **Structural Validator (`structural-validator.ts`)**: Rejects truncation placeholders (JS/TS `// ...`, Python `# ...`, JSX `{/* ... */}`, `... rest of file`), leaked `<think>` tags or markdown code fences, invalid JSON/YAML, unbalanced delimiters, and unexpected file shrinkage while preserving directives (`'use client'`, `'use server'`, shebangs).
 5. **Multi-Language AST Diff Gate (`ast-diff-gate.ts`)**: Uses the TypeScript Compiler API to verify TS/JS syntax and exported contract preservation, and `python3` `ast.parse` to validate Python syntax and top-level `def`/`class` preservation.
 6. **Unified GitHub Pre-Commit Firewall (`commit-guard.ts`)**: Enforced server-side on both `/api/github/write-file` and `/api/github/bulk-commit`, paired with UI approval blocking in `MutationDiffView.tsx` whenever gates fail or `evaluationReport` detects regressions.
@@ -36,8 +36,12 @@ Every generated mutation and GitHub commit passes through deterministic verifica
 - Captures baseline `GateIntegrityProbe` (`11/11`) and `tsc --noEmit` counts, runs deterministic fault-injection rollback checks (truncation, broken TS, broken Python, differential `tsc` revert), executes an autonomous mutation cycle, and records `report_v2` metrics (`passToPass`, `failToPass`, `regressions`, `nodeScore`) plus SHA-256 before/after verification in `loop-state/self-improve-proof.json`.
 
 ### E. Cross-Repository Harvest & GitHub Sync (`src/app/api/evolution/harvest-self/route.ts`, `src/lib/v1/github-push-helper.ts`)
-- Scans external GitHub repositories (TypeScript, JavaScript, Python, Go, Rust, etc.), extracts defensive patterns into `loop-state/external-insights.json`, and syncs validated state/enhancements to `craighckby-stack/dalek-caan-engine` (`main`).
+- Scans external GitHub repositories (TypeScript, JavaScript, Python, Go, Rust, etc.), extracts language-gated defensive patterns into `loop-state/external-insights.json`, and syncs validated state/enhancements to `craighckby-stack/dalek-caan-engine` (`main`).
 - Scheduled GitHub Actions cron workflows were intentionally removed so all evolution, verification, and commit operations run on-demand under live server/CLI verification.
+
+### F. Zero-Key Auto Web Search (`src/lib/v1/web-search.ts`, `src/app/api/search/web/route.ts`)
+- Queries DuckDuckGo (Instant Answer API + Lite HTML fallback), Wikipedia, GitHub repository search, and StackOverflow with TTL caching, per-source timeouts, and SSRF URL filtering — no search API keys required.
+- Automatically enriches Chat (for research/error queries), Orchestra agents (on the active topic), and mutation/self-enhancement retries when a real searchable compiler or runtime error (`TSxxxx`, `TypeError`, `Cannot find module`, etc.) is encountered.
 
 ---
 
@@ -71,6 +75,10 @@ Every generated mutation and GitHub commit passes through deterministic verifica
 - **Gate Integrity Probe (11 checks, `P1–P11`)**:
   ```bash
   npm run autonomous:probe
+  ```
+- **Unit Tests (Vitest)**:
+  ```bash
+  npm test
   ```
 - **Regression & Adversarial Audit Suite**:
   ```bash

@@ -325,6 +325,30 @@ export function shouldAutoSearch(message: string): boolean {
   );
 }
 
+/**
+ * Returns a clean web-search query ONLY when errorText represents a genuinely searchable
+ * compiler or runtime error (e.g. TS2339, TypeError, Cannot find module). Returns '' for
+ * internal engine messages like "searchBlock did not match" or "no-op".
+ */
+export function extractSearchableErrorQuery(errorText?: string): string {
+  if (!errorText || typeof errorText !== 'string') return '';
+  const tsMatch = errorText.match(/error\s+(TS\d+):\s*([^\n|]{6,100})/i);
+  if (tsMatch) {
+    return `TypeScript ${tsMatch[1]} ${tsMatch[2].replace(/['"`{}]/g, '').trim()}`.slice(0, 140);
+  }
+  const modMatch = errorText.match(/Cannot find module\s+['"]([^'"]{2,80})['"]/i);
+  if (modMatch) {
+    return `TypeScript Cannot find module ${modMatch[1]}`.slice(0, 120);
+  }
+  const runtimeMatch = errorText.match(
+    /\b(TypeError|ReferenceError|SyntaxError|RangeError|URIError):\s*([^\n|]{6,100})/
+  );
+  if (runtimeMatch) {
+    return `JavaScript ${runtimeMatch[1]} ${runtimeMatch[2].replace(/['"`{}]/g, '').trim()}`.slice(0, 140);
+  }
+  return '';
+}
+
 export function buildSearchQueryFromContext(params: {
   filePath?: string;
   errorText?: string;
@@ -334,11 +358,8 @@ export function buildSearchQueryFromContext(params: {
     return params.topic.trim().replace(/\s+/g, ' ').slice(0, 160);
   }
   if (params.errorText) {
-    const tsMatch = params.errorText.match(/error\s+(TS\d+):\s*([^\n|]{10,100})/i);
-    if (tsMatch) {
-      return `TypeScript ${tsMatch[1]} ${tsMatch[2].replace(/['"`{}]/g, '').trim()}`.slice(0, 140);
-    }
-    return params.errorText.replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+    const searchable = extractSearchableErrorQuery(params.errorText);
+    if (searchable) return searchable;
   }
   if (params.filePath) {
     const stem = params.filePath

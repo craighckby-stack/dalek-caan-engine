@@ -33,6 +33,7 @@ interface ProposalModeStatInput {
   attempts: number;
   successRate: number;
   improved?: number;
+  improvementRate?: number;
 }
 
 interface ProposalOptions {
@@ -41,6 +42,17 @@ interface ProposalOptions {
   cycleIndex?: number;
   explicitMode?: ProposalMode;
   modeStats?: Record<string, ProposalModeStatInput>;
+}
+
+function scoreModeStat(stat: ProposalModeStatInput): number {
+  const impRate =
+    typeof stat.improvementRate === 'number'
+      ? stat.improvementRate
+      : stat.attempts > 0
+        ? (stat.improved ?? 0) / stat.attempts
+        : 0;
+  // Favor modes that demonstrate verified behavioural improvements, not just tiny safe edits.
+  return impRate * 0.6 + stat.successRate * 0.4;
 }
 
 /** Evaluates the appropriate ProposalMode based on options, combining regime rotation with measured mode stats.
@@ -58,7 +70,7 @@ export function selectProposalMode(options: ProposalOptions): ProposalMode {
   const seed = Math.max(0, Math.floor(combinedSeed));
   const baseChoice = rotation[seed % rotation.length];
 
-  // When sufficient measured history exists (>= 2 attempts per mode), steer toward the best-performing mode
+  // When sufficient measured history exists (>= 2 attempts per mode), steer toward the best-scoring mode
   // inside the active regime rotation while keeping exploration active every 3rd cycle.
   if (options.modeStats && seed % 3 !== 2) {
     let bestMode: ProposalMode = baseChoice;
@@ -68,14 +80,15 @@ export function selectProposalMode(options: ProposalOptions): ProposalMode {
       const st = options.modeStats[candidate];
       if (!st || st.attempts < 2) continue;
       hasEnoughEvidence = true;
-      const improvedBonus = (st.improved ?? 0) > 0 ? 0.15 : 0;
-      const score = st.successRate + improvedBonus;
+      const score = scoreModeStat(st);
       if (score > bestScore) {
         bestScore = score;
         bestMode = candidate;
       }
     }
-    if (hasEnoughEvidence && bestScore > (options.modeStats[baseChoice]?.successRate ?? 0.5)) {
+    const baseStat = options.modeStats[baseChoice];
+    const baseScore = baseStat && baseStat.attempts >= 2 ? scoreModeStat(baseStat) : 0.25;
+    if (hasEnoughEvidence && bestScore > baseScore) {
       return bestMode;
     }
   }

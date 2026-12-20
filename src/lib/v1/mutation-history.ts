@@ -60,9 +60,10 @@ export interface ProposalModeStats {
   failed: number;
   improved: number;
   successRate: number;
+  improvementRate: number;
 }
 
-/** Aggregates per-proposal-mode mutation outcomes so mode selection can track measured effectiveness. */
+/** Aggregates per-proposal-mode mutation outcomes so mode selection can favor measured improvements. */
 export function computeProposalModeStats(
   entries: MutationHistoryEntry[]
 ): Record<string, ProposalModeStats> {
@@ -71,7 +72,7 @@ export function computeProposalModeStats(
     const mode = entry.proposalMode?.trim();
     if (!mode) continue;
     if (!stats[mode]) {
-      stats[mode] = { attempts: 0, applied: 0, failed: 0, improved: 0, successRate: 0 };
+      stats[mode] = { attempts: 0, applied: 0, failed: 0, improved: 0, successRate: 0, improvementRate: 0 };
     }
     const bucket = stats[mode];
     bucket.attempts += 1;
@@ -94,6 +95,8 @@ export function computeProposalModeStats(
   for (const bucket of Object.values(stats)) {
     bucket.successRate =
       bucket.attempts > 0 ? Number((bucket.applied / bucket.attempts).toFixed(4)) : 0;
+    bucket.improvementRate =
+      bucket.attempts > 0 ? Number((bucket.improved / bucket.attempts).toFixed(4)) : 0;
   }
   return stats;
 }
@@ -200,7 +203,14 @@ function resolveEvaluatedScore(entry: MutationHistoryEntry): number | null {
   return null;
 }
 
+function isExternalHarvestNode(node: Pick<DgmLineageNode, 'provider' | 'filePath' | 'outcome'>): boolean {
+  if (node.outcome === 'harvested') return true;
+  if (node.provider === 'Cross-Repo Harvest') return true;
+  return /^[^/\s]+\/[^:\s]+:/.test(node.filePath);
+}
+
 function isProvenParentCandidate(node: DgmLineageNode): boolean {
+  if (isExternalHarvestNode(node)) return false;
   if (node.accuracyScore === null) return false;
   if ((node.regressionCount ?? node.regressions) > 0) return false;
   if (

@@ -5,15 +5,15 @@
   "safeModeTrippedAt": null,
   "consecutiveAuthFailures": 0,
   "crashCounts": {
-    "typecheck": 0,
+    "typecheck": 1,
     "lint": 0,
     "runtime": 0,
     "llm": 0,
     "gate": 0,
     "auth": 0
   },
-  "lastCrashClass": null,
-  "lastCrashMessage": "",
+  "lastCrashClass": "typecheck",
+  "lastCrashMessage": "src/app/api/evolution/orchestra/route.ts: src/app/api/evolution/orchestra/route.ts(167,35): error TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" | \"call\" | \"response\" | \"info\"; message: string; latencyMs: number | undefined; }'. | src/app/api/evolution/orchestra/",
   "lastOperatorTouchIso": "2026-12-19T18:52:00.000Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
@@ -100,6 +100,24 @@
       "consecutiveNoOps": 1,
       "lockedUntilMs": 1797669256807,
       "lastTouchedMs": 1797668956807
+    },
+    "src/app/api/evolution/health/route.ts": {
+      "filePath": "src/app/api/evolution/health/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797738173539,
+      "lastTouchedMs": 1797737873539
+    },
+    "src/app/api/evolution/orchestra/route.ts": {
+      "filePath": "src/app/api/evolution/orchestra/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797738203607,
+      "lastTouchedMs": 1797737903607
+    },
+    "src/app/api/evolution/propose/route.ts": {
+      "filePath": "src/app/api/evolution/propose/route.ts",
+      "consecutiveNoOps": 1,
+      "lockedUntilMs": 1797738219319,
+      "lastTouchedMs": 1797737919319
     }
   },
   "maxSaturationLockMs": 86400000

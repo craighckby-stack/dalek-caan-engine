@@ -1,5 +1,20 @@
 [
   {
+    "id": "xr_mxvap6pu_82v2",
+    "timestamp": "2026-12-20T03:37:29.922Z",
+    "sourceRepo": "microsoft/terminal",
+    "branch": "main",
+    "filePath": "samples/ConPTY/GUIConsole/GUIConsole.ConPTY/Native/ConsoleApi.cs",
+    "outcome": "readonly-harvested",
+    "analysis": "The ConsoleApi.cs file contains a minimal Win32 P/Invoke wrapper for console control handling. While functional, it lacks architectural robustness for production use. Key improvements needed: (1) Add COM object finalization safety patterns inspired by Microsoft PowerToys' resource management; (2) Implement strict error handling with HRESULT-style returns per VS Code extension patterns; (3) Add thread-safety guarantee",
+    "patternsLearned": [
+      "null/finite/type guard validation"
+    ],
+    "neutralizedPatterns": [],
+    "riskScore": 5,
+    "harvestedIntoSelf": false
+  },
+  {
     "id": "xr_mxuh9ywv_2ule",
     "timestamp": "2026-12-19T13:53:51.103Z",
     "sourceRepo": "microsoft/terminal",

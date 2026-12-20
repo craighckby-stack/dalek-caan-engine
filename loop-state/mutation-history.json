@@ -1,5 +1,151 @@
 [
   {
+    "timestamp": "2026-12-20T03:38:39.321Z",
+    "filePath": "src/app/api/evolution/propose/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The isNonCodeContent function has several dead code paths and redundant checks. Lines 24-27 perform a length-based heuristic check that returns non-code status if content is short but long - this creates a tautology sinc",
+    "nodeId": "node_mxvaqo9l_jyni",
+    "parentId": "node_mxvaqc5q_5lny",
+    "generation": 2,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #2: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-20T03:38:23.630Z",
+    "filePath": "src/app/api/evolution/orchestra/route.ts",
+    "outcome": "tsc-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The route.ts file contains significant architectural improvements that can be applied: (1) Add retry-with-backoff logic to improve resilience against transient LLM API failures, (2) Introduce bounded concurrency with Abo",
+    "nodeId": "node_mxvaqc5q_5lny",
+    "parentId": "legacy_node_7",
+    "generation": 1,
+    "accuracyScore": 1,
+    "reason": "src/app/api/evolution/orchestra/route.ts(167,35): error TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" | \"call\" | \"response\" | \"info\"; message: string; latencyMs: number | undefined; }'. | src/app/api/evolution/orchestra/ro",
+    "patchCount": 3,
+    "evaluationReport": {
+      "schemaVersion": "report_v2",
+      "evolutionController": "DALEK_CAAN",
+      "targetFile": "src/app/api/evolution/orchestra/route.ts",
+      "patchApplied": true,
+      "isResolved": true,
+      "verdict": "PASS",
+      "safetyScore": 100,
+      "nodeScore": 1,
+      "regressionSummary": {
+        "passToPass": 9,
+        "failToPass": 0,
+        "regressions": 0,
+        "unchangedFail": 0,
+        "totalEvaluated": 9,
+        "regressionRate": 0,
+        "items": [
+          {
+            "name": "integrity:non-empty",
+            "category": "INTEGRITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "15015 chars present"
+          },
+          {
+            "name": "syntax:balance",
+            "category": "SYNTAX",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Balanced braces, parentheses, and brackets"
+          },
+          {
+            "name": "security:secrets",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No hardcoded secret literals"
+          },
+          {
+            "name": "security:eval",
+            "category": "SECURITY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No eval() invocations"
+          },
+          {
+            "name": "stability:empty-catch",
+            "category": "ERROR_HANDLING",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "No silent empty catch blocks"
+          },
+          {
+            "name": "imports:depth",
+            "category": "IMPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Import depths valid"
+          },
+          {
+            "name": "exports:contract",
+            "category": "EXPORTS",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Export contract valid"
+          },
+          {
+            "name": "v1:gate-chain",
+            "category": "V1_SAFETY",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "Gate score 100% (passed)"
+          },
+          {
+            "name": "v1:export-preservation",
+            "category": "AST_CONTRACT",
+            "baselineStatus": "pass",
+            "proposedStatus": "pass",
+            "transition": "PASS_TO_PASS",
+            "detail": "All exported symbols preserved"
+          }
+        ]
+      },
+      "summary": "report_v2 [PASS] src/app/api/evolution/orchestra/route.ts: PASS_TO_PASS=9, FAIL_TO_PASS=0, REGRESSIONS=0, RESOLVED=YES, NODE_SCORE=1.00",
+      "generatedAt": "2026-12-20T03:38:18.924Z"
+    }
+  },
+  {
+    "timestamp": "2026-12-20T03:37:53.541Z",
+    "filePath": "src/app/api/evolution/health/route.ts",
+    "outcome": "patch-failed",
+    "provider": "NVIDIA (poolside/laguna-xs-2.1)",
+    "mutationMode": "surgical-patch",
+    "analysis": "The target section contains critical infrastructure for health checks but lacks robustness patterns. Immediate improvements: (1) Add circuit breaker state management with failure tracking, timeout, and open/closed states",
+    "nodeId": "node_mxvapoxw_cbwf",
+    "parentId": "node_mxvap6pw_lxue",
+    "generation": 14,
+    "accuracyScore": 0.15,
+    "reason": "Surgical patch failed validation: Hunk #1: searchBlock did not match target file verbatim."
+  },
+  {
+    "timestamp": "2026-12-20T03:37:29.924Z",
+    "filePath": "microsoft/terminal:samples/ConPTY/GUIConsole/GUIConsole.ConPTY/Native/ConsoleApi.cs",
+    "outcome": "applied",
+    "provider": "Cross-Repo Harvest",
+    "mutationMode": "surgical-patch",
+    "analysis": "[microsoft/terminal] null/finite/type guard validation",
+    "nodeId": "node_mxvap6pw_lxue",
+    "parentId": "node_mxuh9yww_a1tw",
+    "generation": 13,
+    "accuracyScore": 0.85
+  },
+  {
     "timestamp": "2026-12-19T13:53:51.104Z",
     "filePath": "microsoft/terminal:dep/Console/conapi.h",
     "outcome": "applied",

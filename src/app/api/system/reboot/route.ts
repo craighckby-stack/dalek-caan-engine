@@ -28,8 +28,8 @@ interface RebootFileResult {
 /** Evaluates POST cleanly within route.ts. */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    if (typeof body !== 'object' || body === null) {
+    const body = await req.json().catch(() => null);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: 'Invalid JSON request body. Expected object.' }, { status: 400 });
     }
 

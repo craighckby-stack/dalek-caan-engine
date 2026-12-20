@@ -415,8 +415,6 @@ File path: ${filePath}`;
       });
     }
 
-    console.log(`[Propose] Mutation analysis completed using: ${result.provider} (${useSurgicalPatch ? 'surgical-patch' : 'full-rewrite'}, mode=${proposalMode})`);
-
     const { applySurgicalPatches, parseLlmJsonResponse } = await import('@/lib/v1/surgical-patch');
     let parsed = parseLlmJsonResponse(result.text);
 

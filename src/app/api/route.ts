@@ -2,19 +2,23 @@
  * src/app/api/route.ts
  * @file Root API endpoint for health and operational status reporting.
  * @module HealthCheck
- * @description Provides a high-fidelity, observable health check for the Dalek-Caan core service.
- *              Integrates lightweight dependency readiness checks (e.g., database connection simulation, external service liveness probe).
+ * @description Provides a real-time health check for the Dalek Caan core service
+ *              using the gate integrity probe, encrypted vault status, GitHub token presence, and safety state.
  * @siphonContext Emulates observability standards from WIRE_ENTROPY and Distributed-Cron-Go, enforcing clear status invariants aligned with EMG self-observation hooks.
  * @architecture Siphon Pattern: Decouples status retrieval from HTTP response generation for testability and invariant enforcement.
  */
 import { NextResponse } from 'next/server';
+import { getVaultStatus } from '@/lib/v1/token-vault';
+import { loadSafetyState } from '@/lib/v1/safety-state';
+import { runGateIntegrityProbe } from '@/lib/v1/gate-integrity-probe';
 
 type DependencyStatus = 'UP' | 'DOWN' | 'UNKNOWN';
 
 interface DependencyCheck {
-  database: DependencyStatus;
+  integrityProbe: DependencyStatus;
+  vaultStorage: DependencyStatus;
   githubService: DependencyStatus;
-  configLoader: DependencyStatus;
+  safetyState: DependencyStatus;
 }
 
 interface HealthCheckResponse {
@@ -25,37 +29,37 @@ interface HealthCheckResponse {
   metadata: {
     uptimeSeconds: number;
     dependencies: DependencyCheck;
+    configuredProviders?: string[];
   };
-  error?: string; // Only present when status is 'error'
+  error?: string;
 }
 
-// --- Siphoned Infrastructure Abstractions (Enhancing Testability) ---
-interface IDependencyService {
-  checkAll(): Promise<DependencyCheck>;
+function runRealReadinessChecks(): {
+  dependencies: DependencyCheck;
+  configuredProviders: string[];
+} {
+  const probe = runGateIntegrityProbe(false);
+  const vault = getVaultStatus();
+  const safety = loadSafetyState();
+
+  return {
+    dependencies: {
+      integrityProbe: probe.ok ? 'UP' : 'DOWN',
+      vaultStorage: vault.storage === 'aes-256-gcm' ? 'UP' : 'UNKNOWN',
+      githubService: vault.github ? 'UP' : 'UNKNOWN',
+      safetyState: safety.safeMode ? 'DOWN' : 'UP',
+    },
+    configuredProviders: vault.configuredProviders || [],
+  };
 }
 
-/**
- * Simulated concrete implementation inheriting robust patterns.
- */
-class DalekDependencyService implements IDependencyService {
-  async checkAll(): Promise<DependencyCheck> {
-    console.log("Running non-blocking dependency readiness checks...");
-    // Bounded concurrency simulation: minimal latency check to represent I/O readiness
-    await new Promise(resolve => setTimeout(resolve, 10)); 
-    
-    // Mocking successful checks for operational flow validation
-    return {
-      database: 'UP',
-      githubService: 'UP',
-      configLoader: 'UP',
-    };
-  }
-}
-
-/**
- * Generates the full health response structure.
- */
-const buildHealthResponse = (deps: DependencyCheck, isOk: boolean, statusType: HealthCheckResponse['status'], errorMsg?: string): HealthCheckResponse => ({
+const buildHealthResponse = (
+  deps: DependencyCheck,
+  isOk: boolean,
+  statusType: HealthCheckResponse['status'],
+  configuredProviders?: string[],
+  errorMsg?: string
+): HealthCheckResponse => ({
   ok: isOk,
   status: statusType,
   service: 'dalek-caan-core',
@@ -63,50 +67,38 @@ const buildHealthResponse = (deps: DependencyCheck, isOk: boolean, statusType: H
   metadata: {
     uptimeSeconds: Math.floor(process.uptime()),
     dependencies: deps,
+    ...(configuredProviders ? { configuredProviders } : {}),
   },
-  error: errorMsg,
+  ...(errorMsg ? { error: errorMsg } : {}),
 });
 
-// --- HTTP Handler ---
 export async function GET(): Promise<NextResponse> {
   try {
-    
-    // Dependency check instantiated via abstraction layer
-    const dependencyService: IDependencyService = new DalekDependencyService();
-    const dependencies = await dependencyService.checkAll();
+    const { dependencies, configuredProviders } = runRealReadinessChecks();
+    const hasDown = Object.values(dependencies).some((status) => status === 'DOWN');
+    const healthStatus: HealthCheckResponse['status'] = hasDown ? 'degraded' : 'operational';
+    const response = buildHealthResponse(dependencies, !hasDown, healthStatus, configuredProviders);
 
-    const allDependenciesUp = Object.values(dependencies).every(status => status === 'UP');
-
-    let healthStatus: HealthCheckResponse['status'];
-    let ok: boolean;
-
-    if (allDependenciesUp) {
-      healthStatus = 'operational';
-      ok = true;
-    } else {
-      // Degraded state means service runs but features are impaired
-      healthStatus = 'degraded';
-      ok = false;
-    }
-
-    const response = buildHealthResponse(dependencies, ok, healthStatus);
-
-    // Operational (200) for both UP and DEGRADED states, as the endpoint itself succeeded.
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
-    // Critical failure during execution
     const internalError = error instanceof Error ? error.message : 'Unknown critical error during health check invocation';
-    console.error("FATAL: Health check execution failed:", internalError);
+    console.error('FATAL: Health check execution failed:', internalError);
 
     const errorDeps: DependencyCheck = {
-      database: 'UNKNOWN',
+      integrityProbe: 'UNKNOWN',
+      vaultStorage: 'UNKNOWN',
       githubService: 'UNKNOWN',
-      configLoader: 'UNKNOWN',
+      safetyState: 'UNKNOWN',
     };
 
-    const response = buildHealthResponse(errorDeps, false, 'error', 'Internal service readiness failure: Check environment integrity.');
+    const response = buildHealthResponse(
+      errorDeps,
+      false,
+      'error',
+      undefined,
+      'Internal service readiness failure: Check environment integrity.'
+    );
 
-    // Return 503 Service Unavailable when the process cannot reliably determine its own health.
-    return NextResponse.json(response, { status: 503 }); 
+    return NextResponse.json(response, { status: 503 });
   }
 }

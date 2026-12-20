@@ -109,7 +109,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.log(`Successfully created branch: ${cleanNewBranch} for ${cleanOwner}/${cleanRepo}`);
     return NextResponse.json({ success: true, branch: cleanNewBranch, owner: cleanOwner, repo: cleanRepo }, { status: 201 });
 
   } catch (error) {

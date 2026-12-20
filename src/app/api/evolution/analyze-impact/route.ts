@@ -130,10 +130,12 @@ function detectStaticIssues(
 /** Evaluates POST cleanly within route.ts. */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-// JSON parsing and type checking handled below, redundant initial check removed.
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON request body. Expected an object.' }, { status: 400 });
+    }
 
-const bodyTyped = body as { originalCode: string; proposedCode: string; filePath: string; riskScore?: number; apiKeys?: Record<string, unknown>; hallucinationLevel?: number };
+    const bodyTyped = body as { originalCode: string; proposedCode: string; filePath: string; riskScore?: number; apiKeys?: Record<string, unknown>; hallucinationLevel?: number };
 
 const { originalCode, proposedCode, filePath, riskScore, apiKeys, hallucinationLevel } = bodyTyped;
 

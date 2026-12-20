@@ -73,7 +73,16 @@ export async function POST(req: NextRequest) {
     const cleanRepoName = String(repoName).trim();
     const encodedRepoName = encodeURIComponent(cleanRepoName);
 
-    const { geminiApiKey: geminiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys as Record<string, string> | undefined);
+    const {
+      geminiApiKey: geminiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(apiKeys as Record<string, unknown> | undefined);
     const temperature = hallucinationToTemperature(Number(hallucinationLevel), { stage: 'compile' });
     const topP = hallucinationToTopP(Number(hallucinationLevel));
     const hallucinationDirective = buildHallucinationPromptDirective(Number(hallucinationLevel), 'compile');
@@ -149,6 +158,10 @@ Synthesize the files JSON structure now. Output ONLY valid raw JSON with exact {
       geminiModel,
       nvidiaApiKey,
       nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
       guidedJson: guidedJsonSchema,
       maxTokens: 8192,
       temperature,

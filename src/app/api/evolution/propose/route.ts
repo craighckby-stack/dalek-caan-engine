@@ -331,7 +331,16 @@ File path: ${filePath}`;
       userPrompt = `Analyze this file and propose improvements:${rejectionContext}${appliedMutationsContext}${userReposContextStr}\n\n${fence}\n${fileContent}\n${fence}`;
     }
 
-    const { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys);
+    const {
+      geminiApiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(apiKeys);
     const temperature = hallucinationToTemperature(hallucinationLevel, { stage: 'propose' });
     const topP = hallucinationToTopP(hallucinationLevel);
     const hallucinationDirective = buildHallucinationPromptDirective(hallucinationLevel, 'propose');
@@ -383,6 +392,10 @@ File path: ${filePath}`;
       geminiModel,
       nvidiaApiKey,
       nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
       guidedJson,
       maxTokens: scaledMaxTokens,
       temperature,
@@ -427,6 +440,10 @@ File path: ${filePath}`;
           geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           guidedJson,
           maxTokens: 8192,
           temperature: Math.min(temperature, 0.35),
@@ -493,6 +510,10 @@ File path: ${filePath}`;
           geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           guidedJson,
           maxTokens: scaledMaxTokens,
           temperature: 0.15,
@@ -661,6 +682,10 @@ File path: ${filePath}`;
         geminiModel,
         nvidiaApiKey,
         nvidiaModel,
+        primaryProvider,
+        providerKeys,
+        providerModels,
+        customBaseUrl,
         guidedJson,
         maxTokens: Math.max(scaledMaxTokens, 6144),
         temperature: 0.1,

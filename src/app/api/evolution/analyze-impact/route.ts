@@ -183,7 +183,16 @@ If nothing would break, say "No breakage detected." Keep your response under 200
     const userPrompt = `File: ${filePath}\nRisk: ${safeRiskScore}/10\n\nORIGINAL:\n\`\`\`\n${truncatedOriginal}\n\`\`\`\n\nPROPOSED:\n\`\`\`\n${truncatedProposed}\n\`\`\`\n\nWhat could break?`;
 
     const validatedApiKeys = apiKeys && typeof apiKeys === 'object' ? apiKeys : {};
-    const { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(validatedApiKeys);
+    const {
+      geminiApiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(validatedApiKeys);
     const normalizedHallucinationLevel = typeof hallucinationLevel === 'number' && Number.isFinite(hallucinationLevel) ? Math.min(100, Math.max(0, hallucinationLevel)) : 30;
     const impactTemperature = hallucinationToTemperature(normalizedHallucinationLevel, {
       stage: 'impact',
@@ -201,6 +210,10 @@ If nothing would break, say "No breakage detected." Keep your response under 200
       geminiModel,
       nvidiaApiKey,
       nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
       maxTokens: 512,
       temperature: impactTemperature,
       topP: impactTopP,

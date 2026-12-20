@@ -675,12 +675,34 @@ export async function callLlmMultiTurn(
   nvidiaModel?: string,
   temperature?: number,
   topP?: number,
-  geminiModel?: string
+  geminiModel?: string,
+  providerOverrides?: {
+    primaryProvider?: LlmProviderId;
+    providerKeys?: Partial<Record<LlmProviderId, string>>;
+    providerModels?: Partial<Record<LlmProviderId, string>>;
+    customBaseUrl?: string;
+  }
 ): Promise<LlmResult> {
   const effectiveTemperature = typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : 0.65;
   const collectedErrors: string[] = [];
-  const extracted = extractLlmKeys({ gemini: geminiApiKey, geminiModel, nvidia: nvidiaApiKey, nvidiaModel });
-  const compatList = getOrderedCompatProviders(extracted);
+  const extracted = extractLlmKeys({
+    gemini: geminiApiKey,
+    geminiModel,
+    nvidia: nvidiaApiKey,
+    nvidiaModel,
+    primaryProvider: providerOverrides?.primaryProvider,
+    providerKeys: providerOverrides?.providerKeys,
+    providerModels: providerOverrides?.providerModels,
+    customBaseUrl: providerOverrides?.customBaseUrl,
+  });
+  const effectivePrimary = providerOverrides?.primaryProvider || extracted.primaryProvider;
+  const compatList = getOrderedCompatProviders(
+    extracted,
+    effectivePrimary,
+    providerOverrides?.providerKeys,
+    providerOverrides?.providerModels,
+    providerOverrides?.customBaseUrl
+  );
 
   const compatMessages: CompatChatMessage[] = [{ role: 'system', content: systemPrompt }];
   for (const item of contents) {
@@ -692,8 +714,8 @@ export async function callLlmMultiTurn(
   }
 
   const primaryCompat =
-    extracted.primaryProvider && extracted.primaryProvider !== 'nvidia' && extracted.primaryProvider !== 'gemini'
-      ? compatList.find((c) => c.id === extracted.primaryProvider)
+    effectivePrimary && effectivePrimary !== 'nvidia' && effectivePrimary !== 'gemini'
+      ? compatList.find((c) => c.id === effectivePrimary)
       : undefined;
   let firstFailureLabel: string | undefined;
 
@@ -806,13 +828,35 @@ export async function callLlmChat(
   nvidiaModel?: string,
   temperature?: number,
   topP?: number,
-  geminiModel?: string
+  geminiModel?: string,
+  providerOverrides?: {
+    primaryProvider?: LlmProviderId;
+    providerKeys?: Partial<Record<LlmProviderId, string>>;
+    providerModels?: Partial<Record<LlmProviderId, string>>;
+    customBaseUrl?: string;
+  }
 ): Promise<LlmResult> {
   const effectiveTemperature = typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : 0.7;
   const collectedErrors: string[] = [];
   const recentHistory = history.slice(-8);
-  const extracted = extractLlmKeys({ gemini: geminiApiKey, geminiModel, nvidia: nvidiaApiKey, nvidiaModel });
-  const compatList = getOrderedCompatProviders(extracted);
+  const extracted = extractLlmKeys({
+    gemini: geminiApiKey,
+    geminiModel,
+    nvidia: nvidiaApiKey,
+    nvidiaModel,
+    primaryProvider: providerOverrides?.primaryProvider,
+    providerKeys: providerOverrides?.providerKeys,
+    providerModels: providerOverrides?.providerModels,
+    customBaseUrl: providerOverrides?.customBaseUrl,
+  });
+  const effectivePrimary = providerOverrides?.primaryProvider || extracted.primaryProvider;
+  const compatList = getOrderedCompatProviders(
+    extracted,
+    effectivePrimary,
+    providerOverrides?.providerKeys,
+    providerOverrides?.providerModels,
+    providerOverrides?.customBaseUrl
+  );
 
   const compatMessages: CompatChatMessage[] = [{ role: 'system', content: systemPrompt }];
   for (const msg of recentHistory) {
@@ -826,8 +870,8 @@ export async function callLlmChat(
   compatMessages.push({ role: 'user', content: userMessage });
 
   const primaryCompat =
-    extracted.primaryProvider && extracted.primaryProvider !== 'nvidia' && extracted.primaryProvider !== 'gemini'
-      ? compatList.find((c) => c.id === extracted.primaryProvider)
+    effectivePrimary && effectivePrimary !== 'nvidia' && effectivePrimary !== 'gemini'
+      ? compatList.find((c) => c.id === effectivePrimary)
       : undefined;
   let firstFailureLabel: string | undefined;
 

@@ -82,7 +82,16 @@ export async function POST(req: NextRequest) {
 
     const keysObj = apiKeys as Record<string, unknown> | undefined;
     const githubToken = keysObj?.github ? resolveGithubToken(keysObj.github) : null;
-    const { geminiApiKey: geminiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys);
+    const {
+      geminiApiKey: geminiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(apiKeys);
 
     const safeOwner = typeof owner === 'string' ? owner : '';
     const safeRepo = typeof repo === 'string' ? repo : '';
@@ -206,6 +215,10 @@ export async function POST(req: NextRequest) {
             geminiModel,
             nvidiaApiKey,
             nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
             guidedJson: VOTE_GUIDED_JSON,
             maxTokens: 512,
             temperature,
@@ -246,6 +259,10 @@ export async function POST(req: NextRequest) {
             geminiModel,
             nvidiaApiKey,
             nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
             guidedJson: VOTE_GUIDED_JSON,
             maxTokens: 512,
             temperature,
@@ -301,6 +318,10 @@ export async function POST(req: NextRequest) {
             geminiModel,
             nvidiaApiKey,
             nvidiaModel,
+            primaryProvider,
+            providerKeys,
+            providerModels,
+            customBaseUrl,
             maxTokens: 8000,
             temperature: synthesizerTemperature,
             topP: synthesizerTopP,
@@ -377,6 +398,10 @@ export async function POST(req: NextRequest) {
         geminiModel,
         nvidiaApiKey,
         nvidiaModel,
+        primaryProvider,
+        providerKeys,
+        providerModels,
+        customBaseUrl,
         maxTokens: 1024,
         temperature: synthesizerTemperature,
         topP: synthesizerTopP,

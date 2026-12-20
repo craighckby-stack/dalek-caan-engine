@@ -351,7 +351,16 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
       ...stateKeys,
       ...(apiKeys && typeof apiKeys === 'object' ? (apiKeys as Record<string, unknown>) : {}),
     };
-    const { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(mergedKeys);
+    const {
+      geminiApiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(mergedKeys);
 
     const safeHistory = Array.isArray(history)
       ? history.filter(
@@ -369,7 +378,13 @@ ${scrubSectionMarkers(readmeContent.slice(0, 8000))}
       nvidiaModel,
       chatTemperature,
       chatTopP,
-      geminiModel
+      geminiModel,
+      {
+        primaryProvider,
+        providerKeys,
+        providerModels,
+        customBaseUrl,
+      }
     );
 
     const content =

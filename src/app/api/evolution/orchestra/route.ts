@@ -120,7 +120,16 @@ export async function POST(req: NextRequest) {
       latencyMs?: number;
     }> = [];
 
-    const { geminiApiKey: geminiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys);
+    const {
+      geminiApiKey: geminiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(apiKeys);
 
     logs.push({
       timestamp: new Date().toISOString(),
@@ -142,6 +151,10 @@ export async function POST(req: NextRequest) {
           geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           maxTokens: 1024,
           temperature,
           topP,
@@ -277,6 +290,10 @@ logs.push({
                 geminiModel,
                 nvidiaApiKey,
                 nvidiaModel,
+                primaryProvider,
+                providerKeys,
+                providerModels,
+                customBaseUrl,
                 maxTokens: 1024,
                 temperature,
                 topP,
@@ -290,7 +307,13 @@ logs.push({
                 nvidiaModel,
                 temperature,
                 topP,
-                geminiModel
+                geminiModel,
+                {
+                  primaryProvider,
+                  providerKeys,
+                  providerModels,
+                  customBaseUrl,
+                }
               );
 
         turnResponses.push({

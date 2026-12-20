@@ -408,12 +408,12 @@ export async function runAutonomousSelfEnhanceBatch(options: {
     candidates = [eligibility.normalized];
   }
 
-  // 4. Verify external LLM availability (Dalek Brain fallback caanot perform non-wEn autonomous mutations)
+  // 4. Verify external LLM availability (Dalek Brain fallback cannot perform non-wEn autonomous mutations)
   const externalLlmAvailable = hasExternalLlmConfigured(options.apiKeys);
   if (!externalLlmAvailable && !allowOfflineFallback && !options.wenAdversarial) {
     const finishedAt = new Date().toISOString();
     const msg =
-      'No external LLM configured (NVIDIA NIM / Gemini / SDK); Dalek Brain offline engine is analysis-only and autonomous mutations are disabled.';
+      'No external LLM configured (NVIDIA NIM / Gemini / OpenAI / Anthropic / DeepSeek / Groq / SDK); Dalek Brain offline engine is analysis-only and autonomous mutations are disabled.';
     writeHeartbeat(
       {
         timestamp: finishedAt,
@@ -465,7 +465,16 @@ export async function runAutonomousSelfEnhanceBatch(options: {
       return tA !== tB ? tA - tB : a.localeCompare(b);
     });
   const selected = eligible.slice(0, maxCycles);
-  const { geminiApiKey, nvidiaApiKey, nvidiaModel } = extractLlmKeys(options.apiKeys);
+  const {
+    geminiApiKey,
+    geminiModel,
+    nvidiaApiKey,
+    nvidiaModel,
+    primaryProvider,
+    providerKeys,
+    providerModels,
+    customBaseUrl,
+  } = extractLlmKeys(options.apiKeys);
 
   // 5. Fail-closed pre-flight TypeScript compiler verification for non-dry-run batches
   let baselineTsc: TscSnapshot | null = null;
@@ -604,7 +613,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
     const { getProposalModeDirective, selectProposalMode } = await import('./proposal-modes');
     const { extractCodeBlock } = await import('../llm-provider');
 
-    if (isNetOffline() && !nvidiaApiKey && !geminiApiKey && !dryRun && !allowOfflineFallback) {
+    if (isNetOffline() && !externalLlmAvailable && !dryRun && !allowOfflineFallback) {
       results.push({
         filePath: relPath,
         applied: false,
@@ -674,8 +683,13 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           systemPrompt: `${systemPrompt}\n\n${modeDirective}${wenDirective}\n\n${hallucinationDirective}`,
           userPrompt,
           geminiApiKey,
+          geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           guidedJson,
           maxTokens: scaledMaxTokens,
           temperature: adaptiveTemp,
@@ -701,7 +715,7 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
         analysis: isFallbackBlocked
           ? 'External LLM unavailable; offline Dalek Brain fallback disabled for autonomous mutations.'
           : 'No response from external LLM providers.',
-        skippedReason: isFallbackBlocked ? 'Offline fallback caanot apply mutations.' : undefined,
+        skippedReason: isFallbackBlocked ? 'Offline fallback cannot apply mutations.' : undefined,
         error: isFallbackBlocked ? undefined : 'External LLM unavailable.',
       });
       continue;
@@ -729,8 +743,13 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
           systemPrompt: `${systemPrompt}\n\n${modeDirective}\n\n${hallucinationDirective}\n\nCRITICAL: Previous response was not valid JSON. Output ONLY a single valid JSON object matching the required schema with escaped newlines (\\n) and no <think> blocks.`,
           userPrompt,
           geminiApiKey,
+          geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           guidedJson,
           maxTokens: 8192,
           temperature: Math.min(adaptiveTemp, 0.35),
@@ -951,10 +970,9 @@ Analyze the provided repository file (${relPath}) and produce a high-impact upgr
         : '';
       const gateReason = [...gateResult.reasons, ...(regReason ? [`PASS_TO_PASS regression: ${regReason}`] : [])].join(' | ');
       if (!dryRun) {
+        // Rotate cleanly via per-file saturation backoff instead of tripping global safe-mode
+        // on ordinary rejected LLM proposals (global crash budget remains reserved for runtime/tsc/auth failures).
         recordFileTouchResult(relPath, false, Date.now(), projectRoot);
-        if (activeLlmRes.provider !== 'Dalek Brain') {
-          recordCrash('gate', `${relPath}: ${gateReason}`, projectRoot);
-        }
         recordMutationOutcome(
           {
             filePath: relPath,

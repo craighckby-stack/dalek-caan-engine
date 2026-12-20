@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         });
         mutatedFiles = mutations.map((m) => m.filePath);
       } catch {
-        // BRAIN DB may not be available — fall back to scaaning the repo
+        // BRAIN DB may not be available — fall back to scanning the repo
       }
     }
 

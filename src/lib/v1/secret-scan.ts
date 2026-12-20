@@ -1,5 +1,5 @@
 /**
- * V1 Safety System — Secret Scaaner
+ * V1 Safety System — Secret Scanner
  * Detects accidentally introduced API keys, private keys, tokens, and high-entropy credentials
  * in proposed mutations and commit messages before anything reaches disk or GitHub.
  */

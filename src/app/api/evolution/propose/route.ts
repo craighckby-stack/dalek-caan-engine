@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
       const nonCodeCheck = isNonCodeContent(fileContent);
       if (nonCodeCheck.isNonCode) {
         return NextResponse.json({
-          analysis: `SKIP: ${nonCodeCheck.reason}. This file caanot be meaningfully analyzed or improved by the evolution engine.`,
+          analysis: `SKIP: ${nonCodeCheck.reason}. This file cannot be meaningfully analyzed or improved by the evolution engine.`,
           proposedCode: fileContent,
           riskScore: 0,
           affectedFiles: [],

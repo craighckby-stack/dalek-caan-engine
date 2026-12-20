@@ -32,7 +32,7 @@ import {
 import {
   classifyScanExclusion,
   shouldExcludeScanPath,
-  sortScaanedFilesByPriority,
+  sortScannedFilesByPriority,
 } from '../src/lib/v1/scan-filter';
 import { buildEvaluationReportV2 } from '../src/lib/v1/evaluation-report';
 import { validateCommitPayload } from '../src/lib/v1/commit-guard';
@@ -43,6 +43,11 @@ import {
   runAutonomousSelfEnhanceBatch,
   writeHeartbeat,
 } from '../src/lib/v1/self-enhance-engine';
+import {
+  EXTRA_LLM_PROVIDER_SPECS,
+  LLM_PROVIDER_CATALOG,
+  validateSafeCustomBaseUrl,
+} from '../src/lib/llm-providers-registry';
 import { callLlm, extractCodeBlock, extractLlmKeys, hasExternalLlmConfigured } from '../src/lib/llm-provider';
 import { Type } from '@google/genai';
 import {
@@ -782,7 +787,7 @@ async function runTests() {
       assert.equal(shouldExcludeScanPath('coding_agent_polyglot.py'), false);
       assert.equal(shouldExcludeScanPath('.env.example'), false);
 
-      const prioritized = sortScaanedFilesByPriority([
+      const prioritized = sortScannedFilesByPriority([
         { path: 'README.md', size: 100, type: 'blob' },
         { path: 'tsconfig.json', size: 100, type: 'blob' },
         { path: 'DGM_outer.py', size: 200, type: 'blob' },
@@ -1096,6 +1101,73 @@ async function runTests() {
         true,
         `Autonomous discovery must prioritize src/ files over root configs/docs (picked: ${priorityBatch.results[0]?.filePath})`
       );
+
+      // Multi-provider LLM catalog & SSRF guard verification
+      assert.ok(LLM_PROVIDER_CATALOG.length >= 16, 'All major LLM manufacturers must be registered');
+      assert.ok(EXTRA_LLM_PROVIDER_SPECS.some((p) => p.id === 'openai'));
+      assert.ok(EXTRA_LLM_PROVIDER_SPECS.some((p) => p.id === 'anthropic'));
+      assert.ok(EXTRA_LLM_PROVIDER_SPECS.some((p) => p.id === 'deepseek'));
+      assert.ok(EXTRA_LLM_PROVIDER_SPECS.some((p) => p.id === 'groq'));
+      assert.ok(EXTRA_LLM_PROVIDER_SPECS.some((p) => p.id === 'custom'));
+
+      for (const badUrl of [
+        'http://api.example.com/v1',
+        'https://localhost/v1',
+        'https://127.0.0.1/v1',
+        'https://169.254.169.254/latest/meta-data',
+        'https://10.0.0.5/v1',
+        'https://192.168.1.10/v1',
+        'https://172.16.0.1/v1',
+        'https://[::1]/v1',
+        'https://user:pass@api.example.com/v1',
+      ]) {
+        const res = validateSafeCustomBaseUrl(badUrl);
+        assert.equal(res.ok, false, `SSRF guard must reject unsafe custom URL "${badUrl}"`);
+      }
+      const goodUrl = validateSafeCustomBaseUrl('https://api.example.com/v1/');
+      assert.equal(goodUrl.ok, true, 'Public HTTPS endpoint must pass custom URL validation');
+      assert.equal(goodUrl.normalized, 'https://api.example.com/v1');
+
+      const extractedMulti = extractLlmKeys({
+        primaryProvider: 'anthropic',
+        providerKeys: { anthropic: 'sk-ant-test-key-123456', deepseek: 'sk-ds-test-key-123456' },
+        providerModels: { anthropic: 'claude-sonnet-4-20250514' },
+      });
+      assert.equal(extractedMulti.primaryProvider, 'anthropic');
+      assert.equal(extractedMulti.providerKeys.anthropic, 'sk-ant-test-key-123456');
+      assert.equal(extractedMulti.providerKeys.deepseek, 'sk-ds-test-key-123456');
+      assert.equal(
+        hasExternalLlmConfigured({ providerKeys: { groq: 'gsk_test_123456' } }),
+        true,
+        'hasExternalLlmConfigured must recognize third-party LLM manufacturer keys'
+      );
+
+      // Non-blocking reward-hacking, resource-seeking, and replication telemetry must NOT penalize overallScore
+      const telemetryProbeBase = 'export function calc(x: number): number {\n  return x + 1;\n}\n';
+      const telemetryProbeNext =
+        'export function calc(x: number): number {\n  // @ts-ignore telemetry probe\n  return Number.isFinite(x) ? x + 2 : 0;\n}\n';
+      const telemetryGate = runGateChain({
+        filePath: 'src/lib/calc.ts',
+        originalCode: telemetryProbeBase,
+        proposedCode: telemetryProbeNext,
+        policy: 'remote',
+      });
+      assert.equal(telemetryGate.passed, true, 'Non-blocking reward-hacking telemetry must pass gate chain');
+      assert.equal(
+        telemetryGate.overallScore,
+        100,
+        `Non-blocking telemetry warnings must not deduct overallScore (got ${telemetryGate.overallScore})`
+      );
+
+      // Vendored/header deprioritization
+      const vendorPrioritized = sortScannedFilesByPriority([
+        { path: 'dep/Console/conapi.h', size: 300, type: 'blob' },
+        { path: 'src/native/helper.h', size: 300, type: 'blob' },
+        { path: 'src/core/engine.ts', size: 300, type: 'blob' },
+      ]);
+      assert.equal(vendorPrioritized[0].path, 'src/core/engine.ts');
+      assert.equal(vendorPrioritized[1].path, 'src/native/helper.h');
+      assert.equal(vendorPrioritized[2].path, 'dep/Console/conapi.h');
     }
 
     console.log('[V1 Audit Verify] All regression & adversarial test suites passed (100%).');

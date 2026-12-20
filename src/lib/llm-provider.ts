@@ -27,7 +27,24 @@ import {
   sanitizeNvidiaApiKey,
 } from './nvidia';
 import { dalekBrainAnalyze, dalekBrainChat, dalekBrainMultiTurn } from './dalek-brain';
-import { loadVaultSecrets } from './v1/token-vault';
+import {
+  loadVaultSecrets,
+  resolveEnvCustomBaseUrl,
+  resolveEnvProviderKey,
+} from './v1/token-vault';
+import {
+  EXTRA_LLM_PROVIDER_SPECS,
+  normalizeLlmProviderId,
+  sanitizeLlmModel,
+  validateSafeCustomBaseUrl,
+  type LlmProviderId,
+} from './llm-providers-registry';
+import {
+  callCompatProviderMessages,
+  compatProviderHealthSnapshot,
+  sanitizeProviderApiKey,
+  type CompatChatMessage,
+} from './llm-compat-client';
 
 type ZAIType = Awaited<ReturnType<typeof ZAI.create>>;
 
@@ -95,6 +112,10 @@ export interface LlmOptions {
   geminiModel?: string;
   nvidiaApiKey?: string;
   nvidiaModel?: string;
+  primaryProvider?: LlmProviderId;
+  providerKeys?: Partial<Record<LlmProviderId, string>>;
+  providerModels?: Partial<Record<LlmProviderId, string>>;
+  customBaseUrl?: string;
   preferProvider?: 'nvidia' | 'gemini';
   guidedJson?: Record<string, unknown>;
   maxTokens?: number;
@@ -118,35 +139,142 @@ export interface ExtractedLlmKeys {
   geminiModel: string;
   nvidiaApiKey: string;
   nvidiaModel: string;
+  primaryProvider?: LlmProviderId;
+  providerKeys: Partial<Record<LlmProviderId, string>>;
+  providerModels: Partial<Record<LlmProviderId, string>>;
+  customBaseUrl?: string;
 }
 
 export function extractLlmKeys(apiKeys: unknown): ExtractedLlmKeys {
   const keysObj = apiKeys && typeof apiKeys === 'object' ? (apiKeys as Record<string, unknown>) : {};
   const vault = loadVaultSecrets();
 
+  const incomingKeys =
+    keysObj.providerKeys && typeof keysObj.providerKeys === 'object' && !Array.isArray(keysObj.providerKeys)
+      ? (keysObj.providerKeys as Record<string, unknown>)
+      : {};
+  const incomingModels =
+    keysObj.providerModels && typeof keysObj.providerModels === 'object' && !Array.isArray(keysObj.providerModels)
+      ? (keysObj.providerModels as Record<string, unknown>)
+      : {};
+
   const geminiApiKey =
     sanitizeGeminiApiKey(keysObj.gemini) ||
+    sanitizeGeminiApiKey(incomingKeys.gemini) ||
     sanitizeGeminiApiKey(vault.gemini) ||
+    sanitizeGeminiApiKey(vault.providerKeys?.gemini) ||
     sanitizeGeminiApiKey(process.env.GEMINI_API_KEY);
   const geminiModel =
-    typeof keysObj.geminiModel === 'string' && keysObj.geminiModel.trim()
-      ? keysObj.geminiModel.trim()
-      : (process.env.GEMINI_MODEL || '').trim();
+    sanitizeLlmModel(keysObj.geminiModel) ||
+    sanitizeLlmModel(incomingModels.gemini) ||
+    sanitizeLlmModel(vault.providerModels?.gemini) ||
+    (process.env.GEMINI_MODEL || '').trim();
   const nvidiaApiKey =
     sanitizeNvidiaApiKey(keysObj.nvidia) ||
+    sanitizeNvidiaApiKey(incomingKeys.nvidia) ||
     sanitizeNvidiaApiKey(vault.nvidia) ||
+    sanitizeNvidiaApiKey(vault.providerKeys?.nvidia) ||
     getDefaultNvidiaKey();
   const nvidiaModel =
-    typeof keysObj.nvidiaModel === 'string' && keysObj.nvidiaModel.trim()
-      ? keysObj.nvidiaModel.trim()
-      : vault.nvidiaModel || getDefaultNvidiaModel();
+    sanitizeLlmModel(keysObj.nvidiaModel) ||
+    sanitizeLlmModel(incomingModels.nvidia) ||
+    vault.nvidiaModel ||
+    vault.providerModels?.nvidia ||
+    getDefaultNvidiaModel();
 
-  return { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel };
+  const providerKeys: Partial<Record<LlmProviderId, string>> = {};
+  const providerModels: Partial<Record<LlmProviderId, string>> = {};
+
+  if (nvidiaApiKey) providerKeys.nvidia = nvidiaApiKey;
+  if (nvidiaModel) providerModels.nvidia = nvidiaModel;
+  if (geminiApiKey) providerKeys.gemini = geminiApiKey;
+  if (geminiModel) providerModels.gemini = geminiModel;
+
+  for (const spec of EXTRA_LLM_PROVIDER_SPECS) {
+    const k =
+      sanitizeProviderApiKey(incomingKeys[spec.id]) ||
+      sanitizeProviderApiKey(vault.providerKeys?.[spec.id]) ||
+      resolveEnvProviderKey(spec.id);
+    if (k) providerKeys[spec.id] = k;
+
+    const m =
+      sanitizeLlmModel(incomingModels[spec.id]) ||
+      sanitizeLlmModel(vault.providerModels?.[spec.id]) ||
+      spec.defaultModel;
+    if (m) providerModels[spec.id] = m;
+  }
+
+  const rawCustomUrl =
+    typeof keysObj.customBaseUrl === 'string' && keysObj.customBaseUrl.trim()
+      ? keysObj.customBaseUrl.trim()
+      : vault.customBaseUrl || resolveEnvCustomBaseUrl();
+  const urlCheck = rawCustomUrl ? validateSafeCustomBaseUrl(rawCustomUrl) : { ok: false, normalized: undefined };
+  const customBaseUrl = urlCheck.ok && urlCheck.normalized ? urlCheck.normalized : undefined;
+
+  const primaryProvider =
+    normalizeLlmProviderId(keysObj.primaryProvider) || vault.primaryProvider;
+
+  return {
+    geminiApiKey,
+    geminiModel,
+    nvidiaApiKey,
+    nvidiaModel,
+    primaryProvider,
+    providerKeys,
+    providerModels,
+    customBaseUrl,
+  };
+}
+
+function getOrderedCompatProviders(
+  extracted: ExtractedLlmKeys,
+  explicitPrimary?: LlmProviderId,
+  extraKeys?: Partial<Record<LlmProviderId, string>>,
+  extraModels?: Partial<Record<LlmProviderId, string>>,
+  extraCustomUrl?: string
+): Array<{ id: LlmProviderId; apiKey: string; model?: string; baseUrl?: string }> {
+  const mergedKeys: Partial<Record<LlmProviderId, string>> = { ...extracted.providerKeys };
+  if (extraKeys) {
+    for (const [k, v] of Object.entries(extraKeys)) {
+      const id = normalizeLlmProviderId(k);
+      const clean = sanitizeProviderApiKey(v);
+      if (id && clean) mergedKeys[id] = clean;
+    }
+  }
+  const mergedModels: Partial<Record<LlmProviderId, string>> = { ...extracted.providerModels };
+  if (extraModels) {
+    for (const [k, v] of Object.entries(extraModels)) {
+      const id = normalizeLlmProviderId(k);
+      const clean = sanitizeLlmModel(v);
+      if (id && clean) mergedModels[id] = clean;
+    }
+  }
+  const customUrl = extraCustomUrl
+    ? (validateSafeCustomBaseUrl(extraCustomUrl).normalized ?? extracted.customBaseUrl)
+    : extracted.customBaseUrl;
+
+  const primary = explicitPrimary || extracted.primaryProvider;
+  const ids = EXTRA_LLM_PROVIDER_SPECS.map((s) => s.id).filter((id) => Boolean(mergedKeys[id]));
+  if (primary && ids.includes(primary)) {
+    ids.sort((a, b) => (a === primary ? -1 : b === primary ? 1 : 0));
+  }
+
+  return ids
+    .filter((id) => (id === 'custom' ? Boolean(customUrl && mergedModels.custom) : true))
+    .map((id) => ({
+      id,
+      apiKey: mergedKeys[id]!,
+      model: mergedModels[id],
+      baseUrl: id === 'custom' ? customUrl : undefined,
+    }));
 }
 
 export function hasExternalLlmConfigured(apiKeys?: unknown): boolean {
-  const { geminiApiKey, nvidiaApiKey } = extractLlmKeys(apiKeys);
-  if (Boolean(geminiApiKey) || Boolean(nvidiaApiKey)) {
+  const extracted = extractLlmKeys(apiKeys);
+  if (extracted.geminiApiKey || extracted.nvidiaApiKey) {
+    return true;
+  }
+  if (getOrderedCompatProviders(extracted).length > 0) {
     return true;
   }
   return hasSdkConfig();
@@ -155,8 +283,13 @@ export function hasExternalLlmConfigured(apiKeys?: unknown): boolean {
 export function llmProviderHealthSnapshot() {
   const gs = gateState();
   const now = Date.now();
+  const extracted = extractLlmKeys(undefined);
+  const configuredManufacturers = Object.keys(extracted.providerKeys) as LlmProviderId[];
   return {
     gemini: geminiHealthSnapshot(),
+    compatCooldowns: compatProviderHealthSnapshot(),
+    configuredManufacturers,
+    primaryProvider: extracted.primaryProvider || (extracted.nvidiaApiKey ? 'nvidia' : extracted.geminiApiKey ? 'gemini' : configuredManufacturers[0]),
     sdkConfigured: hasSdkConfig(),
     sdkCooldownRemainingMs: gs.sdkBlockedUntil > now ? gs.sdkBlockedUntil - now : 0,
     sdkStrikes: gs.sdkStrikes,
@@ -385,6 +518,10 @@ export async function callLlm(options: LlmOptions): Promise<LlmResult> {
     geminiModel,
     nvidiaApiKey,
     nvidiaModel,
+    primaryProvider,
+    providerKeys,
+    providerModels,
+    customBaseUrl,
     preferProvider,
     guidedJson,
     maxTokens,
@@ -392,19 +529,64 @@ export async function callLlm(options: LlmOptions): Promise<LlmResult> {
     topP,
   } = options;
 
-  const collectedErrors: string[] = [];
-  const effectiveNvidiaKey = sanitizeNvidiaApiKey(nvidiaApiKey) || getDefaultNvidiaKey();
-  const effectiveGeminiKey = sanitizeGeminiApiKey(geminiApiKey) || getDefaultGeminiKey();
+  const extracted = extractLlmKeys({
+    gemini: geminiApiKey,
+    geminiModel,
+    nvidia: nvidiaApiKey,
+    nvidiaModel,
+    primaryProvider,
+    providerKeys,
+    providerModels,
+    customBaseUrl,
+  });
 
-  if (preferProvider === 'gemini' && effectiveGeminiKey) {
-    const gemPrimary = await callGeminiPrimary(systemPrompt, userPrompt, effectiveGeminiKey, {
-      model: geminiModel,
+  const collectedErrors: string[] = [];
+  const effectiveNvidiaKey = extracted.nvidiaApiKey;
+  const effectiveGeminiKey = extracted.geminiApiKey;
+  const effectivePrimary = primaryProvider || extracted.primaryProvider;
+  const compatList = getOrderedCompatProviders(extracted, effectivePrimary, providerKeys, providerModels, customBaseUrl);
+  const messages: CompatChatMessage[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userPrompt },
+  ];
+
+  // If operator picked a third-party manufacturer as primary, try it first
+  const primaryCompat =
+    effectivePrimary && effectivePrimary !== 'nvidia' && effectivePrimary !== 'gemini'
+      ? compatList.find((c) => c.id === effectivePrimary)
+      : undefined;
+
+  let firstFailureLabel: string | undefined;
+  if (primaryCompat) {
+    const res = await callCompatProviderMessages(messages, {
+      providerId: primaryCompat.id,
+      apiKey: primaryCompat.apiKey,
+      model: primaryCompat.model,
+      baseUrl: primaryCompat.baseUrl,
       maxTokens,
       temperature,
       topP,
       guidedJson,
     });
+    if (res.text) {
+      return { text: res.text, provider: res.label, model: res.model, latencyMs: res.latencyMs };
+    }
+    firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
+  }
+
+  const preferGemini = (preferProvider === 'gemini' || effectivePrimary === 'gemini') && Boolean(effectiveGeminiKey);
+  if (preferGemini && effectiveGeminiKey) {
+    const gemPrimary = await callGeminiPrimary(systemPrompt, userPrompt, effectiveGeminiKey, {
+      model: extracted.geminiModel || undefined,
+      maxTokens,
+      temperature,
+      topP,
+      guidedJson,
+      fallbackFrom: firstFailureLabel,
+    });
     if (gemPrimary.text) return gemPrimary;
+    if (!firstFailureLabel) firstFailureLabel = 'Gemini';
     if (gemPrimary.errors) collectedErrors.push(...gemPrimary.errors);
   }
 
@@ -414,32 +596,60 @@ export async function callLlm(options: LlmOptions): Promise<LlmResult> {
       systemPrompt,
       userPrompt,
       effectiveNvidiaKey,
-      nvidiaModel,
+      extracted.nvidiaModel || undefined,
       maxTokens,
       temperature,
       guidedJson,
       topP
     );
     if (nvResult.text) {
-      return preferProvider === 'gemini' && effectiveGeminiKey
-        ? { ...nvResult, fallbackFrom: 'Gemini' }
+      return firstFailureLabel
+        ? { ...nvResult, fallbackFrom: firstFailureLabel }
         : nvResult;
     }
     nvidiaFailed = true;
+    if (!firstFailureLabel) firstFailureLabel = 'NVIDIA';
     if (nvResult.errors) collectedErrors.push(...nvResult.errors);
   }
 
-  if (preferProvider !== 'gemini' && effectiveGeminiKey) {
+  if (!preferGemini && effectiveGeminiKey) {
     const result = await callGeminiPrimary(systemPrompt, userPrompt, effectiveGeminiKey, {
-      model: geminiModel,
+      model: extracted.geminiModel || undefined,
       maxTokens,
       temperature,
       topP,
       guidedJson,
-      fallbackFrom: nvidiaFailed ? 'NVIDIA' : undefined,
+      fallbackFrom: firstFailureLabel || (nvidiaFailed ? 'NVIDIA' : undefined),
     });
     if (result.text) return result;
+    if (!firstFailureLabel) firstFailureLabel = 'Gemini';
     if (result.errors) collectedErrors.push(...result.errors);
+  }
+
+  // Try any remaining configured third-party LLM manufacturers
+  for (const compat of compatList) {
+    if (primaryCompat && compat.id === primaryCompat.id) continue;
+    const res = await callCompatProviderMessages(messages, {
+      providerId: compat.id,
+      apiKey: compat.apiKey,
+      model: compat.model,
+      baseUrl: compat.baseUrl,
+      maxTokens,
+      temperature,
+      topP,
+      guidedJson,
+    });
+    if (res.text) {
+      return {
+        text: res.text,
+        provider: firstFailureLabel ? `${res.label} [fallback from ${firstFailureLabel}]` : res.label,
+        model: res.model,
+        latencyMs: res.latencyMs,
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
+      };
+    }
+    if (!firstFailureLabel) firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
   }
 
   const sdkResult = await callSDK(systemPrompt, userPrompt, maxTokens, temperature, topP);
@@ -469,23 +679,47 @@ export async function callLlmMultiTurn(
 ): Promise<LlmResult> {
   const effectiveTemperature = typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : 0.65;
   const collectedErrors: string[] = [];
+  const extracted = extractLlmKeys({ gemini: geminiApiKey, geminiModel, nvidia: nvidiaApiKey, nvidiaModel });
+  const compatList = getOrderedCompatProviders(extracted);
+
+  const compatMessages: CompatChatMessage[] = [{ role: 'system', content: systemPrompt }];
+  for (const item of contents) {
+    const text = item.parts?.map((p) => p.text).filter(Boolean).join('\n') || '';
+    if (!text) continue;
+    const role: 'assistant' | 'user' =
+      item.role === 'model' || item.role === 'assistant' ? 'assistant' : 'user';
+    compatMessages.push({ role, content: text });
+  }
+
+  const primaryCompat =
+    extracted.primaryProvider && extracted.primaryProvider !== 'nvidia' && extracted.primaryProvider !== 'gemini'
+      ? compatList.find((c) => c.id === extracted.primaryProvider)
+      : undefined;
+  let firstFailureLabel: string | undefined;
+
+  if (primaryCompat) {
+    const res = await callCompatProviderMessages(compatMessages, {
+      providerId: primaryCompat.id,
+      apiKey: primaryCompat.apiKey,
+      model: primaryCompat.model,
+      baseUrl: primaryCompat.baseUrl,
+      maxTokens: maxTokens ?? 1024,
+      temperature: effectiveTemperature,
+      topP,
+    });
+    if (res.text) {
+      return { text: res.text, provider: res.label, model: res.model, latencyMs: res.latencyMs };
+    }
+    firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
+  }
 
   let nvidiaFailed = false;
-  const effectiveNvidiaKey = sanitizeNvidiaApiKey(nvidiaApiKey) || getDefaultNvidiaKey();
+  const effectiveNvidiaKey = extracted.nvidiaApiKey;
   if (effectiveNvidiaKey) {
-    const nvMessages: Array<{ role: 'system' | 'assistant' | 'user'; content: string }> = [
-      { role: 'system', content: systemPrompt },
-    ];
-    for (const item of contents) {
-      const text = item.parts?.map((p) => p.text).filter(Boolean).join('\n') || '';
-      if (!text) continue;
-      const role: 'assistant' | 'user' =
-        item.role === 'model' || item.role === 'assistant' ? 'assistant' : 'user';
-      nvMessages.push({ role, content: text });
-    }
-    const nvResult = await callNvidiaMessages(nvMessages, {
+    const nvResult = await callNvidiaMessages(compatMessages, {
       apiKey: effectiveNvidiaKey,
-      model: nvidiaModel,
+      model: extracted.nvidiaModel || undefined,
       maxTokens: maxTokens ?? 1024,
       temperature: effectiveTemperature,
       topP,
@@ -496,16 +730,18 @@ export async function callLlmMultiTurn(
         provider: `NVIDIA (${nvResult.model})`,
         model: nvResult.model,
         latencyMs: nvResult.latencyMs,
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
       };
     }
     nvidiaFailed = true;
+    if (!firstFailureLabel) firstFailureLabel = 'NVIDIA';
     if (nvResult.errorMessage) collectedErrors.push(`NVIDIA: ${nvResult.errorMessage}`);
   }
 
-  const effectiveGeminiKey = sanitizeGeminiApiKey(geminiApiKey) || getDefaultGeminiKey();
+  const effectiveGeminiKey = extracted.geminiApiKey;
   if (effectiveGeminiKey) {
     const gemRes = await callGeminiMultiTurnDetailed(systemPrompt, contents, effectiveGeminiKey, {
-      model: geminiModel,
+      model: extracted.geminiModel || undefined,
       maxTokens: maxTokens ?? 1024,
       temperature: effectiveTemperature,
       topP,
@@ -514,22 +750,43 @@ export async function callLlmMultiTurn(
       const label = gemRes.model ? `Gemini (${gemRes.model})` : 'Gemini';
       return {
         text: gemRes.text,
-        provider: nvidiaFailed ? `${label} [fallback from NVIDIA]` : label,
+        provider: firstFailureLabel ? `${label} [fallback from ${firstFailureLabel}]` : label,
         model: gemRes.model || undefined,
         latencyMs: gemRes.latencyMs,
-        ...(nvidiaFailed ? { fallbackFrom: 'NVIDIA' } : {}),
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
       };
     }
+    if (!firstFailureLabel) firstFailureLabel = 'Gemini';
     if (gemRes.errors.length > 0) {
       collectedErrors.push(...gemRes.errors.map((e) => `Gemini: ${e.slice(0, 160)}`));
     }
-    if (gemRes.geoblocked) {
-      console.warn('[LLM MultiTurn] Gemini geoblocked — falling back.');
-    } else if (gemRes.errors.some((e) => e.includes('429') || e.toLowerCase().includes('quota'))) {
-      console.warn('[LLM MultiTurn] Gemini quota limit reached (429) — falling back.');
-    }
   }
 
+  for (const compat of compatList) {
+    if (primaryCompat && compat.id === primaryCompat.id) continue;
+    const res = await callCompatProviderMessages(compatMessages, {
+      providerId: compat.id,
+      apiKey: compat.apiKey,
+      model: compat.model,
+      baseUrl: compat.baseUrl,
+      maxTokens: maxTokens ?? 1024,
+      temperature: effectiveTemperature,
+      topP,
+    });
+    if (res.text) {
+      return {
+        text: res.text,
+        provider: firstFailureLabel ? `${res.label} [fallback from ${firstFailureLabel}]` : res.label,
+        model: res.model,
+        latencyMs: res.latencyMs,
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
+      };
+    }
+    if (!firstFailureLabel) firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
+  }
+
+  void nvidiaFailed;
   const sdkResult = await callSDKMultiTurn(systemPrompt, contents, maxTokens, effectiveTemperature, topP);
   if (sdkResult.text) return sdkResult;
   if (sdkResult.errors) collectedErrors.push(...sdkResult.errors);
@@ -554,26 +811,48 @@ export async function callLlmChat(
   const effectiveTemperature = typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : 0.7;
   const collectedErrors: string[] = [];
   const recentHistory = history.slice(-8);
+  const extracted = extractLlmKeys({ gemini: geminiApiKey, geminiModel, nvidia: nvidiaApiKey, nvidiaModel });
+  const compatList = getOrderedCompatProviders(extracted);
 
-  let nvidiaFailed = false;
-  const effectiveNvidiaKey = sanitizeNvidiaApiKey(nvidiaApiKey) || getDefaultNvidiaKey();
-  if (effectiveNvidiaKey) {
-    const nvMessages: Array<{ role: 'system' | 'assistant' | 'user'; content: string }> = [
-      { role: 'system', content: systemPrompt },
-    ];
-    for (const msg of recentHistory) {
-      if (!msg.content?.trim()) continue;
-      if (msg.role === 'caan' || msg.role === 'assistant' || msg.role === 'model') {
-        nvMessages.push({ role: 'assistant', content: msg.content });
-      } else if (msg.role === 'operator' || msg.role === 'user') {
-        nvMessages.push({ role: 'user', content: msg.content });
-      }
+  const compatMessages: CompatChatMessage[] = [{ role: 'system', content: systemPrompt }];
+  for (const msg of recentHistory) {
+    if (!msg.content?.trim()) continue;
+    if (msg.role === 'caan' || msg.role === 'assistant' || msg.role === 'model') {
+      compatMessages.push({ role: 'assistant', content: msg.content });
+    } else if (msg.role === 'operator' || msg.role === 'user') {
+      compatMessages.push({ role: 'user', content: msg.content });
     }
-    nvMessages.push({ role: 'user', content: userMessage });
+  }
+  compatMessages.push({ role: 'user', content: userMessage });
 
-    const nvRes = await callNvidiaMessages(nvMessages, {
+  const primaryCompat =
+    extracted.primaryProvider && extracted.primaryProvider !== 'nvidia' && extracted.primaryProvider !== 'gemini'
+      ? compatList.find((c) => c.id === extracted.primaryProvider)
+      : undefined;
+  let firstFailureLabel: string | undefined;
+
+  if (primaryCompat) {
+    const res = await callCompatProviderMessages(compatMessages, {
+      providerId: primaryCompat.id,
+      apiKey: primaryCompat.apiKey,
+      model: primaryCompat.model,
+      baseUrl: primaryCompat.baseUrl,
+      maxTokens: 1024,
+      temperature: effectiveTemperature,
+      topP,
+    });
+    if (res.text) {
+      return { text: res.text, provider: res.label, model: res.model, latencyMs: res.latencyMs };
+    }
+    firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
+  }
+
+  const effectiveNvidiaKey = extracted.nvidiaApiKey;
+  if (effectiveNvidiaKey) {
+    const nvRes = await callNvidiaMessages(compatMessages, {
       apiKey: effectiveNvidiaKey,
-      model: nvidiaModel,
+      model: extracted.nvidiaModel || undefined,
       maxTokens: 1024,
       temperature: effectiveTemperature,
       topP,
@@ -584,13 +863,14 @@ export async function callLlmChat(
         provider: `NVIDIA (${nvRes.model})`,
         model: nvRes.model,
         latencyMs: nvRes.latencyMs,
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
       };
     }
-    nvidiaFailed = true;
+    if (!firstFailureLabel) firstFailureLabel = 'NVIDIA';
     if (nvRes.errorMessage) collectedErrors.push(`NVIDIA: ${nvRes.errorMessage}`);
   }
 
-  const effectiveGeminiKey = sanitizeGeminiApiKey(geminiApiKey) || getDefaultGeminiKey();
+  const effectiveGeminiKey = extracted.geminiApiKey;
   if (effectiveGeminiKey) {
     const geminiContents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
     for (const msg of recentHistory) {
@@ -611,7 +891,7 @@ export async function callLlmChat(
     }
 
     const gemRes = await callGeminiMultiTurnDetailed(systemPrompt, geminiContents, effectiveGeminiKey, {
-      model: geminiModel,
+      model: extracted.geminiModel || undefined,
       maxTokens: 1024,
       temperature: effectiveTemperature,
       topP,
@@ -620,36 +900,43 @@ export async function callLlmChat(
       const label = gemRes.model ? `Gemini (${gemRes.model})` : 'Gemini';
       return {
         text: gemRes.text,
-        provider: nvidiaFailed ? `${label} [fallback from NVIDIA]` : label,
+        provider: firstFailureLabel ? `${label} [fallback from ${firstFailureLabel}]` : label,
         model: gemRes.model || undefined,
         latencyMs: gemRes.latencyMs,
-        ...(nvidiaFailed ? { fallbackFrom: 'NVIDIA' } : {}),
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
       };
     }
+    if (!firstFailureLabel) firstFailureLabel = 'Gemini';
     if (gemRes.errors.length > 0) {
       collectedErrors.push(...gemRes.errors.map((e) => `Gemini: ${e.slice(0, 160)}`));
     }
-    if (gemRes.geoblocked) {
-      console.warn('[LLM Chat] Gemini geoblocked — falling back.');
-    } else if (gemRes.errors.some((e) => e.includes('429') || e.toLowerCase().includes('quota'))) {
-      console.warn('[LLM Chat] Gemini quota limit reached (429) — falling back.');
-    }
   }
 
-  const sdkMessages: Array<{ role: 'system' | 'assistant' | 'user'; content: string }> = [
-    { role: 'system', content: systemPrompt },
-  ];
-  for (const msg of recentHistory) {
-    if (!msg.content?.trim()) continue;
-    if (msg.role === 'caan' || msg.role === 'assistant' || msg.role === 'model') {
-      sdkMessages.push({ role: 'assistant', content: msg.content });
-    } else if (msg.role === 'operator' || msg.role === 'user') {
-      sdkMessages.push({ role: 'user', content: msg.content });
+  for (const compat of compatList) {
+    if (primaryCompat && compat.id === primaryCompat.id) continue;
+    const res = await callCompatProviderMessages(compatMessages, {
+      providerId: compat.id,
+      apiKey: compat.apiKey,
+      model: compat.model,
+      baseUrl: compat.baseUrl,
+      maxTokens: 1024,
+      temperature: effectiveTemperature,
+      topP,
+    });
+    if (res.text) {
+      return {
+        text: res.text,
+        provider: firstFailureLabel ? `${res.label} [fallback from ${firstFailureLabel}]` : res.label,
+        model: res.model,
+        latencyMs: res.latencyMs,
+        ...(firstFailureLabel ? { fallbackFrom: firstFailureLabel } : {}),
+      };
     }
+    if (!firstFailureLabel) firstFailureLabel = res.label;
+    if (res.errorMessage) collectedErrors.push(`${res.label}: ${res.errorMessage}`);
   }
-  sdkMessages.push({ role: 'user', content: userMessage });
 
-  const sdkResult = await callSDKMessages(sdkMessages, 1024, effectiveTemperature, topP);
+  const sdkResult = await callSDKMessages(compatMessages, 1024, effectiveTemperature, topP);
   if (sdkResult.text) return sdkResult;
   if (sdkResult.errors) collectedErrors.push(...sdkResult.errors);
 

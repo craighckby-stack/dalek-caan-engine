@@ -26,7 +26,7 @@ Before any mutation:
 1. Input validation with null/finite/type guards
 2. Dependency mapping with cycle detection
 3. Complexity delta calculation against governance thresholds
-4. Security scaaning (secrets, PII, codeQL)
+4. Security scanning (secrets, PII, codeQL)
 
 ## Data Flow (The 5 Layers)
 
@@ -49,7 +49,7 @@ Before any mutation:
 ## Global Siphon Integration
 
 * **Telemetry:** Adopted W3C Trace Context for universal observability, mirroring practices from distributed systems (e.g., Distributed-Cron-Go), with explicit trace propagation through all 5 layers.
-* **Security:** Integrated detailed secrets/PII scaaning mirroring `Git-Secret-PII-Sanitizer` functionality. All secrets reads include error checking - no discarded io.ReadAll errors.
+* **Security:** Integrated detailed secrets/PII scanning mirroring `Git-Secret-PII-Sanitizer` functionality. All secrets reads include error checking - no discarded io.ReadAll errors.
 * **Control:** Introduced explicit `governance` policies to manage state evolution across metadata and loop-state artifacts, including:
    - Max mutation size limits per commit
    - Resource leak detection and remediation

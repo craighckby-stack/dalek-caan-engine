@@ -1,9 +1,9 @@
 'use client';
 
-import { Search, FileCode, Dna, Heart, Eye, Users, Upload, Rocket, ListChecks, CheckCircle2, RotateCcw, Radio, Undo2, GitCommit, Flame } from 'lucide-react';
+import { Search, FileCode, Dna, Heart, Eye, Users, Upload, Rocket, ListChecks, CheckCircle2, RotateCcw, Radio, Undo2, GitCommit, Flame, ArrowLeftRight } from 'lucide-react';
 import { COLORS } from '@/lib/constants';
 import { getHallucinationRegime, hallucinationToTemperature } from '@/lib/v1/temperature';
-import type { WenDisruptionCategory } from '@/lib/types';
+import type { MutationTargetMode, WenDisruptionCategory } from '@/lib/types';
 
 interface QuickActionsProps {
   onAction: (action: string) => void;
@@ -28,6 +28,8 @@ interface QuickActionsProps {
   onToggleWenAdversarial?: () => void;
   wenVector?: 'auto' | WenDisruptionCategory;
   onWenVectorChange?: (vector: 'auto' | WenDisruptionCategory) => void;
+  mutationTargetMode?: MutationTargetMode;
+  onMutationTargetModeChange?: (mode: MutationTargetMode) => void;
   orchestraActive?: boolean;
   cycleAmount?: number;
   onCycleAmountChange?: (amount: number) => void;
@@ -76,6 +78,8 @@ export default function QuickActions({
   onToggleWenAdversarial,
   wenVector = 'auto',
   onWenVectorChange,
+  mutationTargetMode = 'siphon-self',
+  onMutationTargetModeChange,
   orchestraActive,
   cycleAmount,
   onCycleAmountChange,
@@ -313,6 +317,52 @@ export default function QuickActions({
                   />
                 </div>
               </button>
+            )}
+
+            {onMutationTargetModeChange && (
+              <div className="w-full flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-white/[0.05]">
+                <span
+                  className="text-[7px] font-mono uppercase tracking-wider text-cyan-300/90 flex items-center gap-1 whitespace-nowrap"
+                  title="Choose whether mutations feed back into Dalek Caan or write directly to the active target repository"
+                >
+                  <ArrowLeftRight size={9} />
+                  MUTATION DESTINATION
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMutationTargetModeChange('siphon-self');
+                    }}
+                    className="px-2 py-0.5 rounded-sm text-[7px] font-mono font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      color: mutationTargetMode === 'siphon-self' ? '#00ffcc' : COLORS.textMuted,
+                      background: mutationTargetMode === 'siphon-self' ? 'rgba(0, 255, 204, 0.14)' : 'transparent',
+                      border: `1px solid ${mutationTargetMode === 'siphon-self' ? 'rgba(0, 255, 204, 0.45)' : 'rgba(255,255,255,0.08)'}`,
+                    }}
+                    title="Keep external repo read-only and siphon learned improvements into Dalek Caan"
+                  >
+                    FEEDBACK TO DALEK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMutationTargetModeChange('mutate-target');
+                    }}
+                    className="px-2 py-0.5 rounded-sm text-[7px] font-mono font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      color: mutationTargetMode === 'mutate-target' ? '#ff9900' : COLORS.textMuted,
+                      background: mutationTargetMode === 'mutate-target' ? 'rgba(255, 153, 0, 0.14)' : 'transparent',
+                      border: `1px solid ${mutationTargetMode === 'mutate-target' ? 'rgba(255, 153, 0, 0.45)' : 'rgba(255,255,255,0.08)'}`,
+                    }}
+                    title="Commit mutations directly to the active target repository (still logs insights for Dalek Caan)"
+                  >
+                    MUTATE TARGET REPO
+                  </button>
+                </div>
+              </div>
             )}
 
             {onEngageLazyAssCycle && (

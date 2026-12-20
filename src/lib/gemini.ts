@@ -318,7 +318,7 @@ export function jsonSchemaToGeminiSchema(raw: unknown): Schema | undefined {
           convertedProps[key] = sub;
         }
       }
-      // Gemini Type.OBJECT caanot be empty
+      // Gemini Type.OBJECT cannot be empty
       if (Object.keys(convertedProps).length === 0) {
         return undefined;
       }

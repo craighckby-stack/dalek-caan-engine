@@ -26,6 +26,8 @@ import type {
   RejectionMemory,
   BranchInfo,
   WenDisruptionCategory,
+  MutationTargetMode,
+  LlmProviderId,
 } from '@/lib/types';
 import { COLORS, INTRO_MESSAGES, DEFAULT_DEBATE_AGENTS } from '@/lib/constants';
 
@@ -52,7 +54,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [logEntries, setLogEntries] = useState<EvolutionLogEntry[]>([]);
   const [overallHealth, setOverallHealth] = useState<'healthy' | 'warning' | 'critical'>('healthy');
-  const [scaanedFiles, setScaanedFiles] = useState<GitHubFile[]>([]);
+  const [scannedFiles, setScannedFiles] = useState<GitHubFile[]>([]);
 
   // ── Boot sequence ──
   const [booting, setBooting] = useState(true);
@@ -96,6 +98,7 @@ export default function Home() {
   const [bypassV1Gates, setBypassV1Gates] = useState(false);
   const [wenAdversarial, setWenAdversarial] = useState(false);
   const [wenVector, setWenVector] = useState<'auto' | WenDisruptionCategory>('auto');
+  const [mutationTargetMode, setMutationTargetMode] = useState<MutationTargetMode>('siphon-self');
   const [hazardRefreshTrigger, setHazardRefreshTrigger] = useState(0);
   const [cycleAmount, setCycleAmount] = useState(1);
   const [lazyAssPendingStart, setLazyAssPendingStart] = useState(false);
@@ -141,6 +144,7 @@ export default function Home() {
   const bypassV1GatesRef = useRef<boolean>(bypassV1Gates);
   const wenAdversarialRef = useRef<boolean>(wenAdversarial);
   const wenVectorRef = useRef<'auto' | WenDisruptionCategory>(wenVector);
+  const mutationTargetModeRef = useRef<MutationTargetMode>(mutationTargetMode);
   const backupToBranchRef = useRef<boolean>(backupToBranch);
   const autoDecisionInFlightRef = useRef<boolean>(false);
   const autoApproveAttemptedKeyRef = useRef<string | null>(null);
@@ -285,6 +289,14 @@ export default function Home() {
               const hasMemoryGithub = Boolean(prev.apiKeys.github.trim());
               const hasMemoryNvidia = Boolean(prev.apiKeys.nvidia?.trim());
               const hasMemoryGemini = Boolean(prev.apiKeys.gemini?.trim());
+              const providerStatuses: Partial<Record<LlmProviderId, 'idle' | 'testing' | 'connected' | 'error'>> = {
+                ...(prev.connectionStatus.providers || {}),
+              };
+              if (Array.isArray(v.configuredProviders)) {
+                for (const pid of v.configuredProviders as LlmProviderId[]) {
+                  providerStatuses[pid] = 'connected';
+                }
+              }
               return {
                 ...prev,
                 connectionStatus: {
@@ -292,10 +304,17 @@ export default function Home() {
                   github: v.github || hasMemoryGithub ? 'connected' : 'idle',
                   nvidia: v.nvidia || hasMemoryNvidia ? 'connected' : 'idle',
                   gemini: v.gemini || hasMemoryGemini ? 'connected' : 'idle',
+                  providers: providerStatuses,
                 },
                 apiKeys: {
                   ...prev.apiKeys,
                   nvidiaModel: v.nvidiaModel || prev.apiKeys.nvidiaModel,
+                  primaryProvider: v.primaryProvider || prev.apiKeys.primaryProvider,
+                  providerModels: {
+                    ...(prev.apiKeys.providerModels || {}),
+                    ...(v.providerModels || {}),
+                  },
+                  customBaseUrl: v.customBaseUrl || prev.apiKeys.customBaseUrl,
                 },
               };
             });
@@ -367,6 +386,12 @@ export default function Home() {
           setWenVector(savedWenVec);
         }
 
+        const savedMutationTargetMode = localStorage.getItem('dalek_caan_mutation_target_mode');
+        if (savedMutationTargetMode === 'siphon-self' || savedMutationTargetMode === 'mutate-target') {
+          mutationTargetModeRef.current = savedMutationTargetMode;
+          setMutationTargetMode(savedMutationTargetMode);
+        }
+
         const savedMutations = localStorage.getItem('dalek_caan_mutations_applied');
         if (savedMutations !== null) {
           const count = Number(savedMutations);
@@ -375,11 +400,11 @@ export default function Home() {
           }
         }
 
-        const savedFiles = localStorage.getItem('dalek_caan_scaaned_files');
+        const savedFiles = localStorage.getItem('dalek_caan_scanned_files');
         if (savedFiles) {
           const parsedFiles = JSON.parse(savedFiles);
           if (Array.isArray(parsedFiles)) {
-            setScaanedFiles(parsedFiles.filter((f) => f && typeof f.path === 'string'));
+            setScannedFiles(parsedFiles.filter((f) => f && typeof f.path === 'string'));
           }
         }
 
@@ -428,9 +453,20 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      // Only sanitize sensitive fields, retaining other state integrity
+      // Only sanitize sensitive fields, retaining other state integrity (no keys in localStorage)
       const { apiKeys, ...safeState } = systemState;
-      const sanitizedState: SystemState = { ...safeState, apiKeys: { github: '', nvidia: '', gemini: '', nvidiaModel: apiKeys.nvidiaModel } };
+      const sanitizedState: SystemState = {
+        ...safeState,
+        apiKeys: {
+          github: '',
+          nvidia: '',
+          gemini: '',
+          nvidiaModel: apiKeys.nvidiaModel,
+          primaryProvider: apiKeys.primaryProvider,
+          providerModels: apiKeys.providerModels,
+          customBaseUrl: apiKeys.customBaseUrl,
+        },
+      };
       localStorage.setItem('dalek_caan_system_state', JSON.stringify(sanitizedState));
     } catch (e) {
       console.error('Failed to sanitize state for storage:', e);
@@ -517,6 +553,16 @@ export default function Home() {
   }, [wenVector]);
 
   useEffect(() => {
+    mutationTargetModeRef.current = mutationTargetMode;
+    if (!hasHydratedRef.current) return;
+    try {
+      localStorage.setItem('dalek_caan_mutation_target_mode', mutationTargetMode);
+    } catch {
+      // Ignore
+    }
+  }, [mutationTargetMode]);
+
+  useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
       localStorage.setItem('dalek_caan_mutations_applied', String(mutationsApplied));
@@ -528,11 +574,11 @@ export default function Home() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
-      localStorage.setItem('dalek_caan_scaaned_files', JSON.stringify(scaanedFiles));
+      localStorage.setItem('dalek_caan_scanned_files', JSON.stringify(scannedFiles));
     } catch {
       // Ignore
     }
-  }, [scaanedFiles]);
+  }, [scannedFiles]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
@@ -629,10 +675,10 @@ export default function Home() {
     let suggestion = '';
     if (!systemState.setupComplete) {
       suggestion = 'Complete setup to begin.';
-    } else if (scaanedFiles.length === 0) {
-      suggestion = 'No files scaaned yet. Use SCAN REPOSITORY to begin.';
+    } else if (scannedFiles.length === 0) {
+      suggestion = 'No files scanned yet. Use SCAN REPOSITORY to begin.';
     } else if (selectedFileIndex === -1) {
-      suggestion = `${scaanedFiles.length} files detected. Select a target by typing a number.`;
+      suggestion = `${scannedFiles.length} files detected. Select a target by typing a number.`;
     } else if (pendingMutation) {
       suggestion = 'A mutation awaits your decision. Type YES to apply or NO to reject.';
     } else if (mutationsApplied > 0 && !batchMode) {
@@ -646,7 +692,7 @@ export default function Home() {
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [systemState.setupComplete, scaanedFiles.length, selectedFileIndex, pendingMutation, mutationsApplied, batchMode, booting]);
+  }, [systemState.setupComplete, scannedFiles.length, selectedFileIndex, pendingMutation, mutationsApplied, batchMode, booting]);
 
   // ─────────────────────────────────────────────
   // LOGGING & MESSAGING HELPERS
@@ -771,8 +817,8 @@ export default function Home() {
     setAllUserRepositories,
     setBranches,
     setBranchesLoading,
-    scaanedFiles,
-    setScaanedFiles,
+    scannedFiles,
+    setScannedFiles,
     setSelectedFileIndex,
     setBatchQueue,
     setBatchProgress,
@@ -812,6 +858,7 @@ export default function Home() {
     autoApproveRef,
     bypassV1GatesRef,
     backupToBranchRef,
+    mutationTargetModeRef,
     setIsLoading,
     setBatchMode,
     setMutationsApplied,
@@ -833,8 +880,8 @@ export default function Home() {
     setSystemState,
     isLoading,
     setIsLoading,
-    scaanedFiles,
-    setScaanedFiles,
+    scannedFiles,
+    setScannedFiles,
     selectedFileIndex,
     setSelectedFileIndex,
     pendingMutation,
@@ -900,7 +947,7 @@ export default function Home() {
     setMessages,
     pendingMutation,
     setPendingMutation,
-    scaanedFiles,
+    scannedFiles,
     setSelectedFileIndex,
     batchMode,
     setBatchMode,
@@ -1065,14 +1112,14 @@ export default function Home() {
   ]);
 
   useEffect(() => {
-    if (lazyAssPendingStart && scaanedFiles.length > 0 && !isLoading) {
+    if (lazyAssPendingStart && scannedFiles.length > 0 && !isLoading) {
       const timer = setTimeout(() => {
         setLazyAssPendingStart(false);
         quickActionRef.current?.('propose-all');
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [lazyAssPendingStart, scaanedFiles, isLoading]);
+  }, [lazyAssPendingStart, scannedFiles, isLoading]);
 
   useEffect(() => {
     if (!batchMode || pendingMutation || isLoading) return;
@@ -1144,7 +1191,7 @@ export default function Home() {
       <SetupPortal
         systemState={systemState}
         setSystemState={setSystemState}
-        scaanedFiles={scaanedFiles}
+        scannedFiles={scannedFiles}
         tokenInput={tokenInput}
         setTokenInput={setTokenInput}
         ownerInput={ownerInput}
@@ -1236,6 +1283,7 @@ export default function Home() {
               onSendMessage={handleSendMessage}
               isLoading={isLoading}
               systemState={systemState}
+              setSystemState={setSystemState}
               onTestConnection={handleTestConnection}
               onUpdateKey={handleUpdateKey}
               onUpdateRepoConfig={handleUpdateRepoConfig}
@@ -1257,7 +1305,7 @@ export default function Home() {
           batchQueue={batchQueue}
           batchProgress={batchProgress}
           mutationsApplied={mutationsApplied}
-          scaanedFiles={scaanedFiles}
+          scannedFiles={scannedFiles}
           selectedFileIndex={selectedFileIndex}
           setSelectedFileIndex={setSelectedFileIndex}
           autoDebate={autoDebate}
@@ -1340,6 +1388,17 @@ export default function Home() {
                 setWenVector(vec);
                 addLogEntry('SYSTEM', `wEn disruption vector set to ${vec.toUpperCase()}.`);
               }}
+              mutationTargetMode={mutationTargetMode}
+              onMutationTargetModeChange={(mode) => {
+                mutationTargetModeRef.current = mode;
+                setMutationTargetMode(mode);
+                addLogEntry(
+                  'SYSTEM',
+                  mode === 'mutate-target'
+                    ? 'MUTATION DESTINATION set to MUTATE TARGET REPO (writes directly to active repository; still logs insights for Dalek Caan).'
+                    : 'MUTATION DESTINATION set to FEEDBACK TO DALEK (external repositories stay read-only and siphon improvements into Dalek Caan).'
+                );
+              }}
               orchestraActive={orchestraActive}
               cycleAmount={cycleAmount}
               onCycleAmountChange={setCycleAmount}
@@ -1372,7 +1431,7 @@ export default function Home() {
               batchMode={batchMode}
               batchProgress={batchProgress}
               batchQueueLength={batchQueue.length}
-              activeFilePath={batchMode ? batchQueue[batchProgress]?.path : scaanedFiles[selectedFileIndex]?.path || undefined}
+              activeFilePath={batchMode ? batchQueue[batchProgress]?.path : scannedFiles[selectedFileIndex]?.path || undefined}
               mutationsApplied={mutationsApplied}
               onBulkCommit={() => handleQuickAction('bulk-commit')}
               bulkCommitStatus={bulkCommitStatus}

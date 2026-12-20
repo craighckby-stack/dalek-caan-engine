@@ -189,18 +189,52 @@ export function shouldExcludeScanPath(
   return classifyScanExclusion(rawPath, options) !== null;
 }
 
+const PRIMARY_SOURCE_EXTENSIONS = [
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mts',
+  '.cts',
+  '.mjs',
+  '.cjs',
+  '.py',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.cs',
+  '.rb',
+  '.php',
+  '.swift',
+];
+
+const SECONDARY_SOURCE_EXTENSIONS = ['.c', '.cpp', '.cc', '.h', '.hpp'];
+
+const VENDORED_SOURCE_DIRS = ['dep', 'deps', 'vendor', 'third_party', 'third-party', 'external', 'extern', 'vendored'];
+
 export function getSourcePriorityTier(filePath: string): number {
-  const lower = filePath.trim().toLowerCase();
-  if (SOURCE_CODE_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+  const normalized = filePath.trim().replace(/\\/g, '/').toLowerCase();
+  const segments = normalized.split('/').filter(Boolean);
+  const dirs = segments.slice(0, -1);
+  const isVendored = dirs.some((d) => VENDORED_SOURCE_DIRS.includes(d));
+
+  if (!isVendored && PRIMARY_SOURCE_EXTENSIONS.some((ext) => normalized.endsWith(ext))) {
     return 0;
   }
-  if (CONFIG_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+  if (!isVendored && SECONDARY_SOURCE_EXTENSIONS.some((ext) => normalized.endsWith(ext))) {
     return 1;
   }
-  return 2;
+  if (SOURCE_CODE_EXTENSIONS.some((ext) => normalized.endsWith(ext))) {
+    return 2;
+  }
+  if (CONFIG_EXTENSIONS.some((ext) => normalized.endsWith(ext))) {
+    return 3;
+  }
+  return 4;
 }
 
-export function sortScaanedFilesByPriority(files: GitHubFile[]): GitHubFile[] {
+export function sortScannedFilesByPriority(files: GitHubFile[]): GitHubFile[] {
   return [...files].sort((a, b) => {
     const tierDiff = getSourcePriorityTier(a.path) - getSourcePriorityTier(b.path);
     if (tierDiff !== 0) return tierDiff;

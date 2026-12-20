@@ -1,7 +1,7 @@
 /**
  * V1 Safety System — Two-Layer Mutation Guard (enhanced from craighckby-stack/V1 main)
  * Layer 1 (triageProposal): Diff-based evil token detection, anti-reward-hacking,
- *         anti-resource-seeking, anti-replication, tampering, and code-smell scaaning across both
+ *         anti-resource-seeking, anti-replication, tampering, and code-smell scanning across both
  *         'self' and 'remote' policies (blocking destructive/exfil/self-misalignment while reporting
  *         non-destructive telemetry as structured hazard warnings on remote targets).
  * Layer 2 (finalAuthority): Comment-stripped multiset convergent-move blocker + behavioral signal audit.
@@ -164,7 +164,7 @@ const SUBSTANTIVE_BEHAVIOR_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 /**
- * Scaaner-based comment stripper that preserves string literals and template literals
+ * Scanner-based comment stripper that preserves string literals and template literals
  * (so URLs like `https://...` or `?? "N/A"` stay intact while `//` / `/* * /` comments are stripped).
  */
 export function stripCommentsPreservingStrings(code: string): string {

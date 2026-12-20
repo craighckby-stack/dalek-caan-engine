@@ -254,7 +254,7 @@ export async function POST(req: NextRequest) {
         : check.value >= check.threshold;
 
       if (isOver) {
-        failures.push(`${check.name} at critical level (${check.value}/${check.max}). System caanot absorb more change.`);
+        failures.push(`${check.name} at critical level (${check.value}/${check.max}). System cannot absorb more change.`);
         saturationWarning = true;
       }
     }

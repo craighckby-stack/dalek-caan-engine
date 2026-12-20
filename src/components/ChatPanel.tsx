@@ -12,6 +12,7 @@ interface ChatPanelProps {
   onSendMessage: (content: string, fileAttachment?: { name: string; content: string }) => void;
   isLoading: boolean;
   systemState: SystemState;
+  setSystemState?: React.Dispatch<React.SetStateAction<SystemState>>;
   onTestConnection: (provider: string, key: string) => void;
   onUpdateKey: (key: string, value: string) => void;
   onUpdateRepoConfig: (field: 'owner' | 'repo' | 'branch', value: string) => void;
@@ -25,6 +26,7 @@ export default function ChatPanel({
   onSendMessage,
   isLoading,
   systemState,
+  setSystemState,
   onTestConnection,
   onUpdateKey,
   onUpdateRepoConfig,
@@ -167,6 +169,7 @@ export default function ChatPanel({
       {!systemState.setupComplete && (
         <ChatSetupSteps
           systemState={systemState}
+          setSystemState={setSystemState}
           onSendMessage={onSendMessage}
           onTestConnection={onTestConnection}
           onUpdateKey={onUpdateKey}

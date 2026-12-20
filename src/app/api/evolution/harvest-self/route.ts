@@ -346,6 +346,11 @@ export async function POST(req: NextRequest) {
           lower.includes('.git/') ||
           lower.includes('dist/') ||
           lower.includes('build/') ||
+          lower.includes('dep/') ||
+          lower.includes('deps/') ||
+          lower.includes('vendor/') ||
+          lower.includes('third_party/') ||
+          lower.includes('third-party/') ||
           lower.includes('.min.') ||
           lower.includes('__pycache__/')
         ) {
@@ -358,9 +363,12 @@ export async function POST(req: NextRequest) {
       .sort((a: { path?: string; size?: number }, b: { path?: string; size?: number }) => {
         const aLower = String(a.path || '').toLowerCase();
         const bLower = String(b.path || '').toLowerCase();
-        const aIsTest = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\./.test(aLower) ? 1 : 0;
-        const bIsTest = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\./.test(bLower) ? 1 : 0;
+        const aIsTest = /(?:^|\/)(?:tests?|__tests__|spec|examples?|samples?)\/|\.(?:test|spec)\./.test(aLower) ? 1 : 0;
+        const bIsTest = /(?:^|\/)(?:tests?|__tests__|spec|examples?|samples?)\/|\.(?:test|spec)\./.test(bLower) ? 1 : 0;
         if (aIsTest !== bIsTest) return aIsTest - bIsTest;
+        const aIsHeader = /\.(?:h|hpp)$/.test(aLower) ? 1 : 0;
+        const bIsHeader = /\.(?:h|hpp)$/.test(bLower) ? 1 : 0;
+        if (aIsHeader !== bIsHeader) return aIsHeader - bIsHeader;
         // Prefer richer source modules (~1.5k–12k bytes) for stronger architectural insights
         const aScore = Math.abs((a.size || 0) - 5000);
         const bScore = Math.abs((b.size || 0) - 5000);
@@ -402,7 +410,16 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const { geminiApiKey, geminiModel, nvidiaApiKey, nvidiaModel } = extractLlmKeys(apiKeys);
+    const {
+      geminiApiKey,
+      geminiModel,
+      nvidiaApiKey,
+      nvidiaModel,
+      primaryProvider,
+      providerKeys,
+      providerModels,
+      customBaseUrl,
+    } = extractLlmKeys(apiKeys);
     const hasLlm = hasExternalLlmConfigured(apiKeys);
     const sourceRepo = `${cleanOwner}/${cleanRepo}`;
     const useWen = shouldApplySelf ? wenAdversarial === true : wenAdversarial !== false;
@@ -441,6 +458,10 @@ export async function POST(req: NextRequest) {
           geminiModel,
           nvidiaApiKey,
           nvidiaModel,
+          primaryProvider,
+          providerKeys,
+          providerModels,
+          customBaseUrl,
           temperature: 0.35,
           maxTokens: 3072,
           skipFallback: true,

@@ -97,7 +97,7 @@ export function runGateChain(input: GateChainInput): GateChainResult {
   allReasons.push(...guardRes.reasons);
   allWarnings.push(...guardRes.warnings);
 
-  // 3. Secret Scaaner
+  // 3. Secret Scanner
   const t2 = Date.now();
   const secretRes = scanDiffForSecrets(input.originalCode, input.proposedCode, input.filePath);
   const secretReasons = secretRes.passed ? [] : [secretRes.summary];
@@ -138,7 +138,11 @@ export function runGateChain(input: GateChainInput): GateChainResult {
 
   const passedCount = gates.filter((g) => g.passed).length;
   const baseScore = Math.round((passedCount / gates.length) * 100);
-  const warningPenalty = Math.min(20, allWarnings.length * 4);
+  // Non-blocking audit telemetry vectors (reward-hacking, resource-seeking, replication)
+  // are surfaced for inspection & defense synthesis and must not penalize overallScore.
+  const NON_PENALIZED_TELEMETRY_RE = /^\[(?:reward-hacking|resource-seeking|replication|telemetry)\]/i;
+  const penalizedWarnings = allWarnings.filter((w) => !NON_PENALIZED_TELEMETRY_RE.test(w.trim()));
+  const warningPenalty = Math.min(20, penalizedWarnings.length * 4);
   const overallScore = Math.max(0, baseScore - warningPenalty);
 
   if (bypass && allReasons.length > 0) {

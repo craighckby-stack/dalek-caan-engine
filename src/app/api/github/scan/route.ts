@@ -1,5 +1,5 @@
 /**
- * route.ts — Enhanced GitHub repository scaaner with circuit breaker,
+ * route.ts — Enhanced GitHub repository scanner with circuit breaker,
  * structured validation, and telemetry hooks.
  */
 import { NextRequest, NextResponse } from 'next/server';
@@ -11,7 +11,7 @@ import {
 import { resolveGithubToken } from '@/lib/v1/token-vault';
 import {
   classifyScanExclusion,
-  sortScaanedFilesByPriority,
+  sortScannedFilesByPriority,
   type ScanExclusionBreakdown,
 } from '@/lib/v1/scan-filter';
 
@@ -193,7 +193,7 @@ function processTreeResponse(
     kept.push(transformToFile(item));
   }
 
-  const prioritized = sortScaanedFilesByPriority(kept);
+  const prioritized = sortScannedFilesByPriority(kept);
   const repoTotal = treeEntries.filter((item) => item?.type === 'blob').length;
   const excludedCount =
     breakdown.sensitive +
@@ -236,7 +236,7 @@ function handleError(error: unknown): NextResponse {
   return NextResponse.json({ error: err.message || 'Unknown scan error' }, { status });
 }
 
-/** Main POST handler for GitHub repository scaaning. */
+/** Main POST handler for GitHub repository scanning. */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const body = await req.json().catch(() => null);

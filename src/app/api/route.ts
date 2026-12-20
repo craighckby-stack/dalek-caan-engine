@@ -106,7 +106,7 @@ export async function GET(): Promise<NextResponse> {
 
     const response = buildHealthResponse(errorDeps, false, 'error', 'Internal service readiness failure: Check environment integrity.');
 
-    // Return 503 Service Unavailable when the process caanot reliably determine its own health.
+    // Return 503 Service Unavailable when the process cannot reliably determine its own health.
     return NextResponse.json(response, { status: 503 }); 
   }
 }

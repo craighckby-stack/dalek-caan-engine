@@ -1,3 +1,9 @@
+import type { LlmProviderId } from './llm-providers-registry';
+
+export type { LlmProviderId } from './llm-providers-registry';
+
+export type MutationTargetMode = 'siphon-self' | 'mutate-target';
+
 export interface Message {
   id: string;
   role: 'caan' | 'operator' | 'system';
@@ -10,6 +16,10 @@ export interface ApiKeys {
   gemini?: string;
   nvidia?: string;
   nvidiaModel?: string;
+  primaryProvider?: LlmProviderId;
+  providerKeys?: Partial<Record<LlmProviderId, string>>;
+  providerModels?: Partial<Record<LlmProviderId, string>>;
+  customBaseUrl?: string;
 }
 
 export type ConnectionStatusValue = 'idle' | 'testing' | 'connected' | 'error';
@@ -18,6 +28,7 @@ export interface ConnectionStatus {
   github: ConnectionStatusValue;
   gemini?: ConnectionStatusValue;
   nvidia?: ConnectionStatusValue;
+  providers?: Partial<Record<LlmProviderId, ConnectionStatusValue>>;
 }
 
 export interface RepoConfig {
@@ -279,8 +290,14 @@ export interface V1SafetySnapshot {
     nvidia: boolean;
     gemini: boolean;
     nvidiaModel?: string;
+    primaryProvider?: LlmProviderId;
+    configuredProviders?: LlmProviderId[];
+    providerModels?: Partial<Record<LlmProviderId, string>>;
+    maskedProviders?: Partial<Record<LlmProviderId, string>>;
+    customBaseUrl?: string;
     maskedGithub?: string;
     maskedNvidia?: string;
+    maskedGemini?: string;
   };
   netStatus?: {
     offline: boolean;
@@ -401,9 +418,10 @@ export interface ChatRequestBody {
 }
 
 export interface TestConnectionBody {
-  provider: 'github' | 'gemini' | 'nvidia';
+  provider: 'github' | LlmProviderId;
   key: string;
   model?: string;
+  baseUrl?: string;
 }
 
 export interface ScanRepoBody {

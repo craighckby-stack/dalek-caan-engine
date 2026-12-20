@@ -3,9 +3,11 @@
 import { Loader2, GitBranch, RefreshCw } from 'lucide-react';
 import type { SystemState, BranchInfo } from '@/lib/types';
 import { COLORS, SETUP_STEPS } from '@/lib/constants';
+import LlmManufacturersSection from '../LlmManufacturersSection';
 
 interface ChatSetupStepsProps {
   systemState: SystemState;
+  setSystemState?: React.Dispatch<React.SetStateAction<SystemState>>;
   onSendMessage: (content: string) => void;
   onTestConnection: (provider: string, key: string) => void;
   onUpdateKey: (key: string, value: string) => void;
@@ -26,6 +28,7 @@ function getStatusText(status: string): string {
 
 export default function ChatSetupSteps({
   systemState,
+  setSystemState,
   onSendMessage,
   onTestConnection,
   onUpdateKey,
@@ -124,7 +127,7 @@ export default function ChatSetupSteps({
           <div className="flex items-center justify-center gap-2 py-4">
             <Loader2 size={14} className="animate-spin" style={{ color: COLORS.dalekRed }} />
             <span style={{ color: COLORS.textMuted, fontSize: '11px', fontFamily: 'var(--font-share-tech-mono), monospace' }}>
-              Scaaning branches...
+              Scanning branches...
             </span>
           </div>
         ) : branches.length > 0 ? (
@@ -393,6 +396,14 @@ export default function ChatSetupSteps({
             onChange={(e) => onUpdateKey('nvidiaModel', e.target.value)}
           />
         </div>
+
+        {setSystemState && (
+          <LlmManufacturersSection
+            systemState={systemState}
+            setSystemState={setSystemState}
+            compact
+          />
+        )}
 
         <div className="space-y-1">
           <div className="flex items-center justify-between">

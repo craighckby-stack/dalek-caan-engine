@@ -109,10 +109,12 @@ const prop = proposedCode || '';
 
   if (learned.length === 0 && analysis.trim()) {
     const cleanSentence = analysis
+      .replace(/^\[(?:wEn|DALEK)[^\]]*\]\s*/i, '')
       .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 140);
-    if (cleanSentence) learned.push(cleanSentence);
+      .trim();
+    const firstClause = cleanSentence.split(/(?<=[.!?])\s+/)[0] || cleanSentence;
+    const compact = firstClause.length > 96 ? `${firstClause.slice(0, 93).replace(/\s+\S*$/, '')}…` : firstClause;
+    if (compact.length >= 10) learned.push(compact);
   }
 
   return Array.from(new Set(learned)).slice(0, 10);

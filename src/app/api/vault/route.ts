@@ -8,6 +8,11 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { clearVaultSecrets, getVaultStatus, saveVaultSecrets } from '@/lib/v1/token-vault';
+import {
+  isValidLlmProviderId,
+  sanitizeLlmModel,
+  validateSafeCustomBaseUrl,
+} from '@/lib/llm-providers-registry';
 
 // Regex for validating NVIDIA model format
 const VALID_NVIDIA_MODEL_RE: RegExp = /^[a-zA-Z0-9._/-]{2,120}$/;
@@ -23,6 +28,10 @@ interface SavePayload {
   nvidia?: string;
   gemini?: string;
   nvidiaModel?: string;
+  primaryProvider?: string;
+  providerKeys?: Record<string, unknown>;
+  providerModels?: Record<string, unknown>;
+  customBaseUrl?: string;
 }
 
 interface RequestBody {
@@ -32,9 +41,6 @@ interface RequestBody {
 
 /**
  * Helper function to generate a standardized API error response.
- * @param status HTTP status code.
- * @param message User-friendly error message.
- * @returns NextResponse object.
  */
 const createErrorResponse = (status: number, message: string): NextResponse => {
   return NextResponse.json({ success: false, error: message }, { status, headers: NO_STORE_HEADERS });
@@ -42,7 +48,6 @@ const createErrorResponse = (status: number, message: string): NextResponse => {
 
 /**
  * Evaluates GET cleanly for vault status.
- * @returns NextResponse with vault status.
  */
 export async function GET(): Promise<NextResponse> {
   try {
@@ -57,16 +62,14 @@ export async function GET(): Promise<NextResponse> {
 
 /**
  * Validates and processes the secrets payload based on defined rules.
- * @param secrets The secrets object from the request.
- * @returns true if valid, false otherwise, and an error message.
  */
-const validateSecrets = (secrets: SavePayload): { isValid: boolean, message?: string } => {
-  const secretFields: Array<keyof SavePayload> = ['github', 'nvidia', 'gemini'] as const;
+const validateSecrets = (secrets: SavePayload): { isValid: boolean; message?: string } => {
+  const secretFields: Array<'github' | 'nvidia' | 'gemini'> = ['github', 'nvidia', 'gemini'];
 
   for (const field of secretFields) {
     const val = secrets[field];
     if (val !== undefined) {
-      if (typeof val !== 'string' || new RegExp('[\\r\\n\\0]').test(val) || val.length > 512) {
+      if (typeof val !== 'string' || /[\r\n\0]/.test(val) || val.length > 512) {
         return { isValid: false, message: `Invalid ${field} credential format (must be string, <512 chars, no control chars).` };
       }
     }
@@ -74,9 +77,56 @@ const validateSecrets = (secrets: SavePayload): { isValid: boolean, message?: st
 
   // Validate nvidiaModel specifically
   if (secrets.nvidiaModel !== undefined) {
-    const trimmedModel = secrets.nvidiaModel.trim();
-    if (typeof secrets.nvidiaModel !== 'string' || (trimmedModel.length > 0 && !VALID_NVIDIA_MODEL_RE.test(trimmedModel))) {
+    if (typeof secrets.nvidiaModel !== 'string') {
       return { isValid: false, message: 'Invalid nvidiaModel format.' };
+    }
+    const trimmedModel = secrets.nvidiaModel.trim();
+    if (trimmedModel.length > 0 && !VALID_NVIDIA_MODEL_RE.test(trimmedModel)) {
+      return { isValid: false, message: 'Invalid nvidiaModel format.' };
+    }
+  }
+
+  if (secrets.primaryProvider !== undefined && secrets.primaryProvider !== '') {
+    if (!isValidLlmProviderId(secrets.primaryProvider)) {
+      return { isValid: false, message: 'Unsupported LLM provider identifier.' };
+    }
+  }
+
+  if (secrets.providerKeys !== undefined) {
+    if (!secrets.providerKeys || typeof secrets.providerKeys !== 'object' || Array.isArray(secrets.providerKeys)) {
+      return { isValid: false, message: 'Invalid providerKeys payload.' };
+    }
+    for (const [providerId, keyVal] of Object.entries(secrets.providerKeys)) {
+      if (!isValidLlmProviderId(providerId)) {
+        return { isValid: false, message: `Unsupported provider key entry: ${providerId}.` };
+      }
+      if (typeof keyVal !== 'string' || /[\r\n\0]/.test(keyVal) || keyVal.length > 512) {
+        return { isValid: false, message: `Invalid API key format for ${providerId}.` };
+      }
+    }
+  }
+
+  if (secrets.providerModels !== undefined) {
+    if (!secrets.providerModels || typeof secrets.providerModels !== 'object' || Array.isArray(secrets.providerModels)) {
+      return { isValid: false, message: 'Invalid providerModels payload.' };
+    }
+    for (const [providerId, modelVal] of Object.entries(secrets.providerModels)) {
+      if (!isValidLlmProviderId(providerId)) {
+        return { isValid: false, message: `Unsupported provider model entry: ${providerId}.` };
+      }
+      if (typeof modelVal !== 'string') {
+        return { isValid: false, message: `Invalid model format for ${providerId}.` };
+      }
+      if (modelVal.trim().length > 0 && !sanitizeLlmModel(modelVal)) {
+        return { isValid: false, message: `Invalid model identifier for ${providerId}.` };
+      }
+    }
+  }
+
+  if (secrets.customBaseUrl !== undefined && secrets.customBaseUrl !== '') {
+    const check = validateSafeCustomBaseUrl(secrets.customBaseUrl);
+    if (!check.ok) {
+      return { isValid: false, message: check.error || 'Invalid customBaseUrl.' };
     }
   }
 
@@ -85,8 +135,6 @@ const validateSecrets = (secrets: SavePayload): { isValid: boolean, message?: st
 
 /**
  * Handles the POST request for vault actions (clear/save).
- * @param req NextRequest object.
- * @returns NextResponse based on the action result.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
@@ -99,35 +147,41 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const typedBody = body as RequestBody;
     const { action, secrets } = typedBody;
 
-    if (!secrets || typeof secrets !== 'object') {
-      return createErrorResponse(400, 'Missing secrets payload.');
-    }
-
     switch (action) {
       case 'clear':
-        // Atomic operation: Clear and report status
-        return NextResponse.json({ success: true, message: 'Server token vault cleared.', vault: clearVaultSecrets() }, { headers: NO_STORE_HEADERS });
+        return NextResponse.json(
+          { success: true, message: 'Server token vault cleared.', vault: clearVaultSecrets() },
+          { headers: NO_STORE_HEADERS }
+        );
 
-      case 'save':
-        // 1. Input Validation
-        const validationResult = validateSecrets(secrets as SavePayload);
+      case 'save': {
+        if (!secrets || typeof secrets !== 'object' || Array.isArray(secrets)) {
+          return createErrorResponse(400, 'Missing secrets payload.');
+        }
+
+        const validationResult = validateSecrets(secrets);
         if (!validationResult.isValid) {
           return createErrorResponse(400, validationResult.message || 'Secret validation failed.');
         }
 
-        // 2. Persistence
         const vaultState = saveVaultSecrets({
           github: secrets.github,
           nvidia: secrets.nvidia,
           gemini: secrets.gemini,
           nvidiaModel: secrets.nvidiaModel,
+          primaryProvider: secrets.primaryProvider,
+          providerKeys: secrets.providerKeys,
+          providerModels: secrets.providerModels,
+          customBaseUrl: secrets.customBaseUrl,
         });
 
-        // 3. Success Response
-        return NextResponse.json({ success: true, message: 'Credentials sealed with AES-256-GCM on server.', vault: vaultState }, { headers: NO_STORE_HEADERS });
+        return NextResponse.json(
+          { success: true, message: 'Credentials sealed with AES-256-GCM on server.', vault: vaultState },
+          { headers: NO_STORE_HEADERS }
+        );
+      }
 
       default:
-        // This case is theoretically unreachable due to Union Type definition but maintained for runtime safety against external manipulation.
         return createErrorResponse(400, `Unsupported vault action: ${String(action)}`);
     }
   } catch (err) {

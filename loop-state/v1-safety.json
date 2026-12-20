@@ -1,20 +1,20 @@
 {
   "version": 1,
-  "safeMode": true,
-  "safeModeReason": "Crash budget exhausted (3x gate): src/app/api/evolution/coherence-gate/route.ts: Blocked convergent defensive no-op (2 net guard additions across 11 lines without behavioral change). | PASS_TO_PASS regression: v1:gate-chain: Blocked convergent defensive no-op (2 net guard additions across 11 lines w",
-  "safeModeTrippedAt": "2026-12-19T08:27:17.434Z",
+  "safeMode": false,
+  "safeModeReason": "",
+  "safeModeTrippedAt": null,
   "consecutiveAuthFailures": 0,
   "crashCounts": {
-    "typecheck": 1,
+    "typecheck": 0,
     "lint": 0,
     "runtime": 0,
-    "llm": 1,
-    "gate": 3,
+    "llm": 0,
+    "gate": 0,
     "auth": 0
   },
-  "lastCrashClass": "typecheck",
-  "lastCrashMessage": "src/app/api/evolution/harvest-self/route.ts: src/app/api/evolution/harvest-self/route.ts(60,26): error TS18048: 'token' is possibly 'undefined'.",
-  "lastOperatorTouchIso": "2026-12-18T12:07:12.287Z",
+  "lastCrashClass": null,
+  "lastCrashMessage": "",
+  "lastOperatorTouchIso": "2026-12-19T18:52:00.000Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
     ".env.example": {

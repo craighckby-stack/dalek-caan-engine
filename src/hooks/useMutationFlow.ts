@@ -6,6 +6,7 @@ import type {
   AgentVote,
   EvolutionLogEntry,
   Message,
+  MutationTargetMode,
   PendingMutation,
   RejectionMemory,
   SystemState,
@@ -35,6 +36,7 @@ interface UseMutationFlowParams {
   autoApproveRef: MutableRefObject<boolean>;
   bypassV1GatesRef: MutableRefObject<boolean>;
   backupToBranchRef: MutableRefObject<boolean>;
+  mutationTargetModeRef: MutableRefObject<MutationTargetMode>;
   setIsLoading: (val: boolean) => void;
   setBatchMode: (val: boolean) => void;
   setMutationsApplied: Dispatch<SetStateAction<number>>;
@@ -74,6 +76,7 @@ export function useMutationFlow(params: UseMutationFlowParams) {
     autoApproveRef,
     bypassV1GatesRef,
     backupToBranchRef,
+    mutationTargetModeRef,
     setIsLoading,
     setBatchMode,
     setMutationsApplied,
@@ -209,9 +212,10 @@ export function useMutationFlow(params: UseMutationFlowParams) {
         effectiveOwner.toLowerCase() === 'craighckby-stack' &&
         effectiveRepo.toLowerCase() === 'dalek-caan-engine';
 
+      const shouldSiphonToSelf = !isSelfRepo && mutationTargetModeRef.current !== 'mutate-target';
       setIsLoading(true);
 
-      if (!isSelfRepo) {
+      if (shouldSiphonToSelf) {
         addCaanMessage(
           `SIPHON MODE (${effectiveOwner}/${effectiveRepo} is read-only): Extracting patterns & mutating DALEK CAAN instead of writing to ${effectiveOwner}/${effectiveRepo}...`
         );
@@ -669,6 +673,7 @@ export function useMutationFlow(params: UseMutationFlowParams) {
       branchInput,
       brainSessionId,
       hallucinationLevel,
+      mutationTargetModeRef,
       setIsLoading,
       setBatchMode,
       setMutationsApplied,

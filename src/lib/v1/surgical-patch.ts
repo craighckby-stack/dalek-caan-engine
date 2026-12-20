@@ -337,7 +337,7 @@ function findUniqueTrimmedLineSpan(
 /**
  * Deterministically validates and applies exact search/replace patch hunks.
  * Supports exact match primary + strict unique (count===1) line-trimmed fallback for whitespace variance.
- * Fails closed on ambiguous (>1 match) or unmatched hunks so files caanot be half-corrupted.
+ * Fails closed on ambiguous (>1 match) or unmatched hunks so files cannot be half-corrupted.
  */
 export function applySurgicalPatches(
   originalCode: string,

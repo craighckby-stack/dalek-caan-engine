@@ -53,7 +53,7 @@
     "codeql": true,
     "sanitizer": true,
     "idPiiScan": true,
-    "dependencyScaaning": {"enabled": true, "strategy": "fail-fast", "allowedVulns": "none"},
+    "dependencyScanning": {"enabled": true, "strategy": "fail-fast", "allowedVulns": "none"},
     "secretsDetection": {"enabled": true, "patterns": ["aws", "google", "github", "generic-api-key", "private-tokens"]},
     "signing": {"enabled": true, "provider": "sigstore"}
   },

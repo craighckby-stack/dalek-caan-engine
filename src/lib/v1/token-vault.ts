@@ -8,12 +8,24 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
+import {
+  EXTRA_LLM_PROVIDER_SPECS,
+  isValidLlmProviderId,
+  normalizeLlmProviderId,
+  sanitizeLlmModel,
+  validateSafeCustomBaseUrl,
+  type LlmProviderId,
+} from '../llm-providers-registry';
 
 export interface VaultSecrets {
   github?: string;
   nvidia?: string;
   gemini?: string;
   nvidiaModel?: string;
+  primaryProvider?: LlmProviderId;
+  providerKeys?: Partial<Record<LlmProviderId, string>>;
+  providerModels?: Partial<Record<LlmProviderId, string>>;
+  customBaseUrl?: string;
   updatedAt?: string; // ISO 8601 format recommended for consistency
 }
 
@@ -23,6 +35,11 @@ export interface VaultPublicStatus {
   nvidia: boolean;
   gemini: boolean;
   nvidiaModel?: string;
+  primaryProvider?: LlmProviderId;
+  configuredProviders?: LlmProviderId[];
+  providerModels?: Partial<Record<LlmProviderId, string>>;
+  maskedProviders?: Partial<Record<LlmProviderId, string>>;
+  customBaseUrl?: string;
   maskedGithub?: string;
   maskedNvidia?: string;
   maskedGemini?: string;
@@ -79,7 +96,7 @@ function getOrCreateMasterKey(createIfMissing: boolean): Buffer | null {
   }
 }
 
-const PLACEHOLDER_SECRET_RE = /^(?:__[A-Za-z0-9_.-]{4,}__|MY_GEMINI_API_KEY|YOUR_GEMINI_API_KEY|MY_NVIDIA_API_KEY|YOUR_NVIDIA_API_KEY|YOUR_API_KEY|GEMINI_API_KEY|NVIDIA_API_KEY|GITHUB_TOKEN|CHANGEME|REPLACE_ME|PLACEHOLDER)$/i;
+const PLACEHOLDER_SECRET_RE = /^(?:__[A-Za-z0-9_.-]{4,}__|MY_GEMINI_API_KEY|YOUR_GEMINI_API_KEY|MY_NVIDIA_API_KEY|YOUR_NVIDIA_API_KEY|YOUR_API_KEY|GEMINI_API_KEY|NVIDIA_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|DEEPSEEK_API_KEY|GROQ_API_KEY|MISTRAL_API_KEY|XAI_API_KEY|OPENROUTER_API_KEY|GITHUB_TOKEN|CHANGEME|REPLACE_ME|PLACEHOLDER)$/i;
 
 function sanitizeSecretValue(raw: unknown, maxLen = 512): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -93,6 +110,18 @@ function sanitizeSecretValue(raw: unknown, maxLen = 512): string | undefined {
 function maskSecret(secret?: string): string | undefined {
   if (!secret || secret.length < 8) return secret ? '••••' : undefined;
   return `${secret.slice(0, 4)}…${secret.slice(-4)}`;
+}
+
+function sanitizeProviderMap(raw: unknown, valueSanitizer: (v: unknown) => string | undefined): Partial<Record<LlmProviderId, string>> {
+  const out: Partial<Record<LlmProviderId, string>> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isValidLlmProviderId(k)) continue;
+    const id = k.trim().toLowerCase() as LlmProviderId;
+    const clean = valueSanitizer(v);
+    if (clean) out[id] = clean;
+  }
+  return out;
 }
 
 /** Evaluates loadVaultSecrets cleanly within token-vault.ts. */
@@ -127,6 +156,13 @@ export function loadVaultSecrets(): VaultSecrets {
     const parsed = JSON.parse(decrypted) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object') return {};
 
+    const urlCheck = typeof parsed.customBaseUrl === 'string' && parsed.customBaseUrl.trim()
+      ? validateSafeCustomBaseUrl(parsed.customBaseUrl)
+      : { ok: false, normalized: undefined };
+
+    const providerKeys = sanitizeProviderMap(parsed.providerKeys, sanitizeSecretValue);
+    const providerModels = sanitizeProviderMap(parsed.providerModels, sanitizeLlmModel);
+
     return {
       github: sanitizeSecretValue(parsed.github),
       nvidia: sanitizeSecretValue(parsed.nvidia),
@@ -135,6 +171,10 @@ export function loadVaultSecrets(): VaultSecrets {
         typeof parsed.nvidiaModel === 'string' && VALID_NVIDIA_MODEL_RE.test(parsed.nvidiaModel.trim())
           ? parsed.nvidiaModel.trim()
           : undefined,
+      primaryProvider: normalizeLlmProviderId(parsed.primaryProvider),
+      ...(Object.keys(providerKeys).length > 0 ? { providerKeys } : {}),
+      ...(Object.keys(providerModels).length > 0 ? { providerModels } : {}),
+      ...(urlCheck.ok && urlCheck.normalized ? { customBaseUrl: urlCheck.normalized } : {}),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
     };
   } catch {
@@ -147,6 +187,10 @@ export function saveVaultSecrets(partial: {
   nvidia?: unknown;
   gemini?: unknown;
   nvidiaModel?: unknown;
+  primaryProvider?: unknown;
+  providerKeys?: unknown;
+  providerModels?: unknown;
+  customBaseUrl?: unknown;
 }): VaultPublicStatus {
   const current = loadVaultSecrets();
   const next: VaultSecrets = { ...current, updatedAt: new Date().toISOString() };
@@ -159,6 +203,62 @@ export function saveVaultSecrets(partial: {
   if (gm) next.gemini = gm;
   if (typeof partial.nvidiaModel === 'string' && VALID_NVIDIA_MODEL_RE.test(partial.nvidiaModel.trim())) {
     next.nvidiaModel = partial.nvidiaModel.trim();
+  }
+
+  const normalizedPrimary = normalizeLlmProviderId(partial.primaryProvider);
+  if (normalizedPrimary) {
+    next.primaryProvider = normalizedPrimary;
+  }
+
+  if (partial.providerKeys && typeof partial.providerKeys === 'object' && !Array.isArray(partial.providerKeys)) {
+    const mergedKeys: Partial<Record<LlmProviderId, string>> = { ...(current.providerKeys || {}) };
+    for (const [rawId, rawVal] of Object.entries(partial.providerKeys as Record<string, unknown>)) {
+      const id = normalizeLlmProviderId(rawId);
+      if (!id) continue;
+      if (rawVal === '') {
+        delete mergedKeys[id];
+        continue;
+      }
+      const cleanKey = sanitizeSecretValue(rawVal);
+      if (cleanKey) {
+        mergedKeys[id] = cleanKey;
+        if (id === 'nvidia') next.nvidia = cleanKey;
+        if (id === 'gemini') next.gemini = cleanKey;
+      }
+    }
+    next.providerKeys = mergedKeys;
+  }
+
+  if (partial.providerModels && typeof partial.providerModels === 'object' && !Array.isArray(partial.providerModels)) {
+    const mergedModels: Partial<Record<LlmProviderId, string>> = { ...(current.providerModels || {}) };
+    for (const [rawId, rawVal] of Object.entries(partial.providerModels as Record<string, unknown>)) {
+      const id = normalizeLlmProviderId(rawId);
+      if (!id) continue;
+      if (rawVal === '') {
+        delete mergedModels[id];
+        continue;
+      }
+      const cleanModel = sanitizeLlmModel(rawVal);
+      if (cleanModel) {
+        mergedModels[id] = cleanModel;
+        if (id === 'nvidia' && VALID_NVIDIA_MODEL_RE.test(cleanModel)) {
+          next.nvidiaModel = cleanModel;
+        }
+      }
+    }
+    next.providerModels = mergedModels;
+  }
+
+  if (typeof partial.customBaseUrl === 'string') {
+    const trimmed = partial.customBaseUrl.trim();
+    if (!trimmed) {
+      delete next.customBaseUrl;
+    } else {
+      const check = validateSafeCustomBaseUrl(trimmed);
+      if (check.ok && check.normalized) {
+        next.customBaseUrl = check.normalized;
+      }
+    }
   }
 
   const key = getOrCreateMasterKey(true);
@@ -235,21 +335,65 @@ function resolveEnvGeminiKey(): string {
   );
 }
 
+export function resolveEnvProviderKey(providerId: LlmProviderId): string {
+  if (providerId === 'nvidia') return resolveEnvNvidiaKey();
+  if (providerId === 'gemini') return resolveEnvGeminiKey();
+  const spec = EXTRA_LLM_PROVIDER_SPECS.find((s) => s.id === providerId);
+  if (!spec) return '';
+  for (const envName of spec.envKeys) {
+    const clean = sanitizeSecretValue(process.env[envName]);
+    if (clean) return clean;
+  }
+  return '';
+}
+
+export function resolveEnvCustomBaseUrl(): string {
+  const check = validateSafeCustomBaseUrl(process.env.CUSTOM_LLM_BASE_URL || '');
+  return check.ok && check.normalized ? check.normalized : '';
+}
+
 export function getVaultStatus(preloaded?: VaultSecrets): VaultPublicStatus {
   const secrets = preloaded ?? loadVaultSecrets();
   const effectiveGithub = secrets.github || resolveEnvGithubToken();
-  const effectiveNvidia = secrets.nvidia || resolveEnvNvidiaKey();
-  const effectiveGemini = secrets.gemini || resolveEnvGeminiKey();
+  const effectiveNvidia = secrets.nvidia || secrets.providerKeys?.nvidia || resolveEnvNvidiaKey();
+  const effectiveGemini = secrets.gemini || secrets.providerKeys?.gemini || resolveEnvGeminiKey();
   const hasGithub = Boolean(effectiveGithub);
   const hasNvidia = Boolean(effectiveNvidia);
   const hasGemini = Boolean(effectiveGemini);
 
+  const configuredProviders: LlmProviderId[] = [];
+  const maskedProviders: Partial<Record<LlmProviderId, string>> = {};
+
+  if (hasNvidia) {
+    configuredProviders.push('nvidia');
+    maskedProviders.nvidia = maskSecret(effectiveNvidia);
+  }
+  if (hasGemini) {
+    configuredProviders.push('gemini');
+    maskedProviders.gemini = maskSecret(effectiveGemini);
+  }
+
+  for (const spec of EXTRA_LLM_PROVIDER_SPECS) {
+    const keyVal = secrets.providerKeys?.[spec.id] || resolveEnvProviderKey(spec.id);
+    if (keyVal) {
+      configuredProviders.push(spec.id);
+      maskedProviders[spec.id] = maskSecret(keyVal);
+    }
+  }
+
+  const effectiveCustomUrl = secrets.customBaseUrl || resolveEnvCustomBaseUrl();
+
   return {
-    configured: hasGithub || hasNvidia || hasGemini,
+    configured: hasGithub || configuredProviders.length > 0,
     github: hasGithub,
     nvidia: hasNvidia,
     gemini: hasGemini,
-    nvidiaModel: secrets.nvidiaModel,
+    nvidiaModel: secrets.nvidiaModel || secrets.providerModels?.nvidia,
+    primaryProvider: secrets.primaryProvider,
+    configuredProviders,
+    providerModels: secrets.providerModels || {},
+    maskedProviders,
+    ...(effectiveCustomUrl ? { customBaseUrl: effectiveCustomUrl } : {}),
     maskedGithub: maskSecret(effectiveGithub),
     maskedNvidia: maskSecret(effectiveNvidia),
     maskedGemini: maskSecret(effectiveGemini),

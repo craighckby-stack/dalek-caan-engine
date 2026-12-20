@@ -21,7 +21,7 @@ interface UseChatCommandsParams {
   setMessages: Dispatch<SetStateAction<Message[]>>;
   pendingMutation: PendingMutation | null;
   setPendingMutation: Dispatch<SetStateAction<PendingMutation | null>>;
-  scaanedFiles: GitHubFile[];
+  scannedFiles: GitHubFile[];
   setSelectedFileIndex: (idx: number) => void;
   batchMode: boolean;
   setBatchMode: (val: boolean) => void;
@@ -54,7 +54,7 @@ export function useChatCommands(params: UseChatCommandsParams) {
     setMessages,
     pendingMutation,
     setPendingMutation,
-    scaanedFiles,
+    scannedFiles,
     setSelectedFileIndex,
     batchMode,
     setBatchMode,
@@ -195,14 +195,14 @@ export function useChatCommands(params: UseChatCommandsParams) {
         return;
       }
 
-      if (scaanedFiles.length > 0 && !fileAttachment) {
+      if (scannedFiles.length > 0 && !fileAttachment) {
         const trimmed = content.trim();
         const numMatch = trimmed.match(/^(\d+)$/);
         if (numMatch) {
           const idx = parseInt(numMatch[1], 10) - 1;
-          if (idx >= 0 && idx < Math.min(scaanedFiles.length, messages.length + 100)) {
+          if (idx >= 0 && idx < Math.min(scannedFiles.length, messages.length + 100)) {
             setSelectedFileIndex(idx);
-            const file = scaanedFiles[idx];
+            const file = scannedFiles[idx];
             setMessages((prev) => [...prev, createMessage('operator', content)]);
             addCaanMessage(
               `Target selected: ${file.path}\nSize: ${(file.size / 1024).toFixed(1)}KB\n\nUse PROPOSE MUTATION to evolve this file, or type another number to change target.`
@@ -214,11 +214,11 @@ export function useChatCommands(params: UseChatCommandsParams) {
             return;
           }
         }
-        const pathMatch = scaanedFiles.find(
+        const pathMatch = scannedFiles.find(
           (f) => f.path === trimmed || f.path.endsWith(trimmed) || f.path.endsWith(`/${trimmed}`)
         );
         if (pathMatch) {
-          const idx = scaanedFiles.indexOf(pathMatch);
+          const idx = scannedFiles.indexOf(pathMatch);
           setSelectedFileIndex(idx);
           setMessages((prev) => [...prev, createMessage('operator', content)]);
           addCaanMessage(
@@ -362,7 +362,7 @@ export function useChatCommands(params: UseChatCommandsParams) {
             message: content,
             history: messages,
             systemState: currentState,
-            scaanedFiles,
+            scannedFiles,
             hallucinationLevel,
             customSystemPrompt: chatPrompt,
           }),
@@ -375,7 +375,7 @@ export function useChatCommands(params: UseChatCommandsParams) {
             addLogEntry('SYSTEM', `Chat routed via ${data.provider}`);
           }
         } else {
-          setMessages((prev) => [...prev, createMessage('caan', 'Caanot process right now. Try again.')]);
+          setMessages((prev) => [...prev, createMessage('caan', 'Cannot process right now. Try again.')]);
           addLogEntry('ERROR', 'Chat request failed.');
         }
       } catch {
@@ -394,7 +394,7 @@ export function useChatCommands(params: UseChatCommandsParams) {
       setMessages,
       pendingMutation,
       setPendingMutation,
-      scaanedFiles,
+      scannedFiles,
       setSelectedFileIndex,
       batchMode,
       setBatchMode,

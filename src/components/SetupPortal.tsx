@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Shield, Zap, Sliders, X } from 'lucide-react';
 import { COLORS } from '@/lib/constants';
 import type { EvolutionLogEntry, GitHubFile, SystemState } from '@/lib/types';
+import LlmManufacturersSection from './LlmManufacturersSection';
 
 export interface UserRepoSummary {
   id: string;
@@ -18,7 +19,7 @@ export interface UserRepoSummary {
 interface SetupPortalProps {
   // State & Metadata
   systemState: SystemState;
-  scaanedFiles: GitHubFile[];
+  scannedFiles: GitHubFile[];
   allUserRepositories: UserRepoSummary[];
   setupError: string | null;
   // Inputs
@@ -50,7 +51,7 @@ interface SetupPortalProps {
 export default function SetupPortal({
   systemState,
   setSystemState,
-  scaanedFiles,
+  scannedFiles,
   tokenInput,
   setTokenInput,
   ownerInput,
@@ -75,7 +76,7 @@ export default function SetupPortal({
   const canDismiss = Boolean(
     systemState.apiKeys.github ||
       systemState.connectionStatus.github === 'connected' ||
-      scaanedFiles.length > 0
+      scannedFiles.length > 0
   );
 
   return (
@@ -284,6 +285,12 @@ export default function SetupPortal({
               </div>
             </div>
           </div>
+
+          <LlmManufacturersSection
+            systemState={systemState}
+            setSystemState={setSystemState}
+            onStatusLog={(msg, isError) => addLogEntry(isError ? 'ERROR' : 'CONNECT', msg)}
+          />
 
           {(tokenInput.trim() || systemState.connectionStatus.github === 'connected') && repoInput.trim() && (
             <motion.div

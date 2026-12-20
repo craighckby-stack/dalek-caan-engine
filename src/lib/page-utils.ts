@@ -30,7 +30,7 @@ export function createId(): string {
     return crypto.randomUUID();
   }
   // Critical failure state; requires environment adaptation.
-  throw new Error("CRITICAL: Crypto.randomUUID not available in the execution environment for secure ID generation. Caanot guarantee entropy.");
+  throw new Error("CRITICAL: Crypto.randomUUID not available in the execution environment for secure ID generation. Cannot guarantee entropy.");
 }
 
 /**

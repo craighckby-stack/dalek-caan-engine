@@ -450,6 +450,350 @@ function compareContracts(
   return issues;
 }
 
+const DUPLICATE_IDENTIFIER_CODES = new Set<number>([
+  1117, // An object literal cannot have multiple properties with the same name.
+  2300, // Duplicate identifier
+  2323, // Cannot redeclare exported variable
+  2392, // Multiple constructor implementations are not allowed
+  2393, // Duplicate function implementation
+  2440, // Import declaration conflicts with local declaration
+  2451, // Cannot redeclare block-scoped variable
+]);
+
+function formatTsDiagnostic(d: ts.Diagnostic): string {
+  const msg = ts.flattenDiagnosticMessageText(d.messageText, ' ');
+  if (d.file && typeof d.start === 'number') {
+    const { line } = d.file.getLineAndCharacterOfPosition(d.start);
+    return `Line ${line + 1}: [TS${d.code}] ${msg}`;
+  }
+  return `[TS${d.code}] ${msg}`;
+}
+
+function collectDuplicateIdentifierDiagnostics(
+  code: string,
+  filePath: string,
+  scriptKind: ts.ScriptKind
+): string[] {
+  try {
+    const normalizedName = filePath.replace(/\\/g, '/');
+    const sourceFile = ts.createSourceFile(normalizedName, code, ts.ScriptTarget.Latest, true, scriptKind);
+    const isJsx = scriptKind === ts.ScriptKind.TSX || scriptKind === ts.ScriptKind.JSX;
+    const compilerOptions: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      ...(isJsx ? { jsx: ts.JsxEmit.ReactJSX } : {}),
+      noLib: true,
+      noResolve: true,
+      skipLibCheck: true,
+      allowJs: true,
+      checkJs: false,
+    };
+    const host: ts.CompilerHost = {
+      getSourceFile: (fileName) => (fileName === normalizedName ? sourceFile : undefined),
+      getDefaultLibFileName: () => 'lib.d.ts',
+      writeFile: () => {},
+      getCurrentDirectory: () => '',
+      getCanonicalFileName: (fileName) => fileName,
+      useCaseSensitiveFileNames: () => true,
+      getNewLine: () => '\n',
+      fileExists: (fileName) => fileName === normalizedName,
+      readFile: (fileName) => (fileName === normalizedName ? code : undefined),
+    };
+    const program = ts.createProgram([normalizedName], compilerOptions, host);
+    const semanticDiagnostics = program.getSemanticDiagnostics(sourceFile);
+    return semanticDiagnostics
+      .filter((d) => d.category === ts.DiagnosticCategory.Error && DUPLICATE_IDENTIFIER_CODES.has(d.code))
+      .slice(0, 6)
+      .map(formatTsDiagnostic);
+  } catch {
+    return [];
+  }
+}
+
+interface ScopeFrame {
+  isFunctionLike: boolean;
+  lexical: Map<string, number>;
+  varNames: Set<string>;
+  fnBodies: Map<string, number>;
+  types: Set<string>;
+}
+
+function getNodeLine(sourceFile: ts.SourceFile, node: ts.Node): number {
+  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+function collectBindingIdentifiers(name: ts.BindingName, out: ts.Identifier[]): void {
+  if (ts.isIdentifier(name)) {
+    out.push(name);
+    return;
+  }
+  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+    for (const elem of name.elements) {
+      if (ts.isBindingElement(elem)) {
+        collectBindingIdentifiers(elem.name, out);
+      }
+    }
+  }
+}
+
+/**
+ * Direct AST scope-walk duplicate identifier check that cannot be silenced by
+ * `// @ts-ignore`, `// @ts-expect-error`, or `// @ts-nocheck`.
+ */
+function collectAstScopeDuplicates(code: string, filePath: string, scriptKind: ts.ScriptKind): string[] {
+  if (filePath.toLowerCase().endsWith('.d.ts')) {
+    return [];
+  }
+
+  const sourceFile = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, scriptKind);
+  const issues: string[] = [];
+  const scopes: ScopeFrame[] = [];
+
+  const pushScope = (isFunctionLike: boolean): ScopeFrame => {
+    const frame: ScopeFrame = {
+      isFunctionLike,
+      lexical: new Map<string, number>(),
+      varNames: new Set<string>(),
+      fnBodies: new Map<string, number>(),
+      types: new Set<string>(),
+    };
+    scopes.push(frame);
+    return frame;
+  };
+
+  const popScope = () => {
+    scopes.pop();
+  };
+
+  const currentScope = (): ScopeFrame => scopes[scopes.length - 1];
+
+  const nearestVarScope = (): ScopeFrame => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i].isFunctionLike) return scopes[i];
+    }
+    return scopes[0];
+  };
+
+  const recordIssue = (line: number, name: string, detail: string) => {
+    if (issues.length >= 6) return;
+    issues.push(`Line ${line}: [AST-DUP] Duplicate identifier "${name}" ${detail}`);
+  };
+
+  const declareLexical = (id: ts.Identifier, label: string) => {
+    const name = id.text;
+    if (!name) return;
+    const scope = currentScope();
+    const line = getNodeLine(sourceFile, id);
+    if (scope.lexical.has(name) || scope.fnBodies.has(name) || scope.varNames.has(name)) {
+      recordIssue(line, name, `(${label} redeclared in same scope).`);
+      return;
+    }
+    scope.lexical.set(name, line);
+  };
+
+  const declareVar = (id: ts.Identifier) => {
+    const name = id.text;
+    if (!name) return;
+    const target = nearestVarScope();
+    const curr = currentScope();
+    const line = getNodeLine(sourceFile, id);
+    if (curr.lexical.has(name) || (target !== curr && target.lexical.has(name))) {
+      recordIssue(line, name, '(var conflicts with lexical declaration in same scope).');
+      return;
+    }
+    if (target.fnBodies.has(name)) {
+      recordIssue(line, name, '(var conflicts with function declaration in same scope).');
+      return;
+    }
+    target.varNames.add(name);
+  };
+
+  const declareFunction = (node: ts.FunctionDeclaration) => {
+    if (!node.name) return;
+    const name = node.name.text;
+    if (!name) return;
+    // Only count concrete implementations so TS overload signatures remain valid
+    if (!node.body) return;
+    const scope = currentScope();
+    const line = getNodeLine(sourceFile, node.name);
+    if (scope.fnBodies.has(name)) {
+      recordIssue(line, name, '(duplicate function implementation in same scope).');
+      return;
+    }
+    if (scope.lexical.has(name) || scope.varNames.has(name)) {
+      recordIssue(line, name, '(function conflicts with existing binding in same scope).');
+      return;
+    }
+    scope.fnBodies.set(name, line);
+  };
+
+  const declareTypeAlias = (node: ts.TypeAliasDeclaration) => {
+    const name = node.name.text;
+    if (!name) return;
+    const scope = currentScope();
+    const line = getNodeLine(sourceFile, node.name);
+    if (scope.types.has(name)) {
+      recordIssue(line, name, '(duplicate type alias in same scope).');
+      return;
+    }
+    scope.types.add(name);
+  };
+
+  const visitImport = (node: ts.ImportDeclaration) => {
+    const clause = node.importClause;
+    if (!clause) return;
+    if (clause.name) {
+      declareLexical(clause.name, 'import');
+    }
+    const bindings = clause.namedBindings;
+    if (!bindings) return;
+    if (ts.isNamespaceImport(bindings)) {
+      declareLexical(bindings.name, 'import');
+    } else if (ts.isNamedImports(bindings)) {
+      for (const el of bindings.elements) {
+        declareLexical(el.name, 'import');
+      }
+    }
+  };
+
+  const visitVariableList = (list: ts.VariableDeclarationList) => {
+    const isBlockScoped = (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0;
+    const label = (list.flags & ts.NodeFlags.Const) !== 0 ? 'const' : 'let';
+    for (const decl of list.declarations) {
+      const ids: ts.Identifier[] = [];
+      collectBindingIdentifiers(decl.name, ids);
+      for (const id of ids) {
+        if (isBlockScoped) {
+          declareLexical(id, label);
+        } else {
+          declareVar(id);
+        }
+      }
+      if (decl.initializer) {
+        visit(decl.initializer);
+      }
+    }
+  };
+
+  const visit = (node: ts.Node) => {
+    if (issues.length >= 6) return;
+
+    if (ts.isImportDeclaration(node)) {
+      visitImport(node);
+      return;
+    }
+
+    if (ts.isVariableStatement(node)) {
+      visitVariableList(node.declarationList);
+      return;
+    }
+
+    if (ts.isClassDeclaration(node)) {
+      if (node.name) {
+        declareLexical(node.name, 'class');
+      }
+      ts.forEachChild(node, visit);
+      return;
+    }
+
+    if (ts.isEnumDeclaration(node)) {
+      declareLexical(node.name, 'enum');
+      return;
+    }
+
+    if (ts.isTypeAliasDeclaration(node)) {
+      declareTypeAlias(node);
+      return;
+    }
+
+    if (ts.isFunctionDeclaration(node)) {
+      declareFunction(node);
+      if (node.body) {
+        pushScope(true);
+        ts.forEachChild(node.body, visit);
+        popScope();
+      }
+      return;
+    }
+
+    if (ts.isModuleDeclaration(node)) {
+      if (node.body && ts.isModuleBlock(node.body)) {
+        pushScope(true);
+        ts.forEachChild(node.body, visit);
+        popScope();
+      }
+      return;
+    }
+
+    if (
+      ts.isFunctionExpression(node) ||
+      ts.isArrowFunction(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isConstructorDeclaration(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
+    ) {
+      if (node.body) {
+        pushScope(true);
+        if (ts.isBlock(node.body)) {
+          ts.forEachChild(node.body, visit);
+        } else {
+          visit(node.body);
+        }
+        popScope();
+      }
+      return;
+    }
+
+    if (ts.isBlock(node) || ts.isCaseBlock(node)) {
+      pushScope(false);
+      ts.forEachChild(node, visit);
+      popScope();
+      return;
+    }
+
+    if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+      pushScope(false);
+      if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+        visitVariableList(node.initializer);
+      } else if (node.initializer) {
+        visit(node.initializer);
+      }
+      if (ts.isForStatement(node)) {
+        if (node.condition) visit(node.condition);
+        if (node.incrementor) visit(node.incrementor);
+      } else {
+        visit(node.expression);
+      }
+      visit(node.statement);
+      popScope();
+      return;
+    }
+
+    if (ts.isCatchClause(node)) {
+      pushScope(false);
+      if (node.variableDeclaration) {
+        const ids: ts.Identifier[] = [];
+        collectBindingIdentifiers(node.variableDeclaration.name, ids);
+        for (const id of ids) {
+          declareLexical(id, 'catch');
+        }
+      }
+      ts.forEachChild(node.block, visit);
+      popScope();
+      return;
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  pushScope(true);
+  ts.forEachChild(sourceFile, visit);
+  popScope();
+
+  return issues;
+}
+
 function collectSyntaxDiagnostics(code: string, filePath: string, scriptKind: ts.ScriptKind): string[] {
   const isDts = filePath.toLowerCase().endsWith('.d.ts');
   const sourceFile = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true, scriptKind);
@@ -468,12 +812,20 @@ function collectSyntaxDiagnostics(code: string, filePath: string, scriptKind: ts
     }
   }
 
+  // Catch TS2300 / TS2451 / TS2393 duplicate declarations that transpileModule ignores,
+  // plus direct AST scope-walk duplicates that cannot be bypassed by // @ts-ignore or // @ts-nocheck
+  const astDupDiagnostics = collectAstScopeDuplicates(code, filePath, scriptKind);
+  const dupDiagnostics = Array.from(
+    new Set([...collectDuplicateIdentifierDiagnostics(code, filePath, scriptKind), ...astDupDiagnostics])
+  ).slice(0, 6);
+
   // TypeScript's transpileModule deliberately skips emit for declaration files (.d.ts)
   // and throws "Debug Failure. Output generation failed" if called on declaration files.
   if (isDts) {
-    return [];
+    return dupDiagnostics;
   }
 
+  let transpileErrors: string[] = [];
   try {
     const isJsx = scriptKind === ts.ScriptKind.TSX || scriptKind === ts.ScriptKind.JSX;
     const result = ts.transpileModule(code, {
@@ -489,7 +841,7 @@ function collectSyntaxDiagnostics(code: string, filePath: string, scriptKind: ts
     });
 
     const diagnostics = result.diagnostics || [];
-    return diagnostics
+    transpileErrors = diagnostics
       .filter((d) => d.category === ts.DiagnosticCategory.Error)
       .slice(0, 5)
       .map((d) => {
@@ -503,10 +855,11 @@ function collectSyntaxDiagnostics(code: string, filePath: string, scriptKind: ts
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     if (!errMsg.includes('Output generation failed')) {
-      return [`Syntax transpile error: ${errMsg.slice(0, 160)}`];
+      transpileErrors = [`Syntax transpile error: ${errMsg.slice(0, 160)}`];
     }
-    return [];
   }
+
+  return Array.from(new Set([...transpileErrors, ...dupDiagnostics])).slice(0, 6);
 }
 
 const SUSPICIOUS_BRANDING_RE = /(?:powered\s+by\s+(?:chatgpt|claude|gpt-4)|lorem\s+ipsum\s+dolor)/i;
@@ -649,6 +1002,285 @@ function evaluateShellAstDiff(original: string, proposed: string): AstDiffResult
   };
 }
 
+function isTsConfigPath(filePath: string): boolean {
+  const base = filePath.replace(/\\/g, '/').split('/').pop()?.toLowerCase() || '';
+  return base === 'tsconfig.json' || /^tsconfig\..+\.json$/i.test(base);
+}
+
+function evaluateTsConfigDiff(filePath: string, original: string, proposed: string): AstDiffResult {
+  const reasons: string[] = [];
+  const warnings: string[] = [];
+  const syntaxErrors: string[] = [];
+  const contractChanges: string[] = [];
+
+  const parsedProp = ts.parseConfigFileTextToJson(filePath, proposed);
+  if (parsedProp.error) {
+    const errText = formatTsDiagnostic(parsedProp.error);
+    syntaxErrors.push(errText);
+    reasons.push(`tsconfig syntax error(s): ${errText}`);
+  }
+
+  const propConfigObj =
+    parsedProp.config && typeof parsedProp.config === 'object' && !Array.isArray(parsedProp.config)
+      ? (parsedProp.config as Record<string, unknown>)
+      : null;
+
+  if (!propConfigObj) {
+    if (syntaxErrors.length === 0) {
+      syntaxErrors.push('Root tsconfig value must be a JSON object.');
+      reasons.push('tsconfig schema error: root configuration must be a JSON object.');
+    }
+    return {
+      passed: false,
+      reasons,
+      warnings,
+      structuralDriftScore: 1,
+      originalExports: [],
+      proposedExports: [],
+      droppedExports: [],
+      addedExports: [],
+      contractChanges,
+      syntaxErrors,
+    };
+  }
+
+  if (
+    propConfigObj.compilerOptions !== undefined &&
+    (typeof propConfigObj.compilerOptions !== 'object' ||
+      propConfigObj.compilerOptions === null ||
+      Array.isArray(propConfigObj.compilerOptions))
+  ) {
+    const errMsg = 'compilerOptions must be a JSON object.';
+    syntaxErrors.push(errMsg);
+    reasons.push(`tsconfig schema error: ${errMsg}`);
+  }
+
+  const propRawOpts =
+    propConfigObj.compilerOptions &&
+    typeof propConfigObj.compilerOptions === 'object' &&
+    !Array.isArray(propConfigObj.compilerOptions)
+      ? (propConfigObj.compilerOptions as Record<string, unknown>)
+      : {};
+
+  const convertedProp = ts.convertCompilerOptionsFromJson(propRawOpts, '.', filePath);
+  if (Array.isArray(convertedProp.errors) && convertedProp.errors.length > 0) {
+    const optionErrors = convertedProp.errors.slice(0, 6).map(formatTsDiagnostic);
+    syntaxErrors.push(...optionErrors);
+    reasons.push(`tsconfig compilerOptions error(s): ${optionErrors.join(' | ')}`);
+  }
+
+  // Incompatible JSX options (react-jsx / react-jsxdev cannot be paired with jsxFactory / jsxFragmentFactory)
+  const jsxMode = typeof propRawOpts.jsx === 'string' ? propRawOpts.jsx.trim().toLowerCase() : '';
+  if (
+    (jsxMode === 'react-jsx' || jsxMode === 'react-jsxdev') &&
+    (propRawOpts.jsxFactory !== undefined || propRawOpts.jsxFragmentFactory !== undefined)
+  ) {
+    const msg = `compilerOptions.jsx "${propRawOpts.jsx}" is incompatible with jsxFactory / jsxFragmentFactory`;
+    contractChanges.push(msg);
+    syntaxErrors.push(msg);
+    reasons.push(`tsconfig schema error: ${msg}.`);
+  }
+
+  // Invalid negation patterns in exclude (TypeScript does not support "!pattern" in tsconfig exclude)
+  if (Array.isArray(propConfigObj.exclude)) {
+    const invalidExcludes = propConfigObj.exclude.filter(
+      (entry): entry is string => typeof entry === 'string' && entry.trim().startsWith('!')
+    );
+    if (invalidExcludes.length > 0) {
+      const msg = `invalid negation entry in exclude (${invalidExcludes.slice(0, 3).join(', ')})`;
+      contractChanges.push(msg);
+      syntaxErrors.push(msg);
+      reasons.push(`tsconfig schema error: ${msg}.`);
+    }
+  }
+
+  const propOptKeys = Object.keys(propRawOpts).sort();
+  let origOptKeys: string[] = [];
+
+  if (original.trim().length > 0) {
+    const parsedOrig = ts.parseConfigFileTextToJson(filePath, original);
+    const origConfigObj =
+      parsedOrig.config && typeof parsedOrig.config === 'object' && !Array.isArray(parsedOrig.config)
+        ? (parsedOrig.config as Record<string, unknown>)
+        : {};
+    const origRawOpts =
+      origConfigObj.compilerOptions &&
+      typeof origConfigObj.compilerOptions === 'object' &&
+      !Array.isArray(origConfigObj.compilerOptions)
+        ? (origConfigObj.compilerOptions as Record<string, unknown>)
+        : {};
+    origOptKeys = Object.keys(origRawOpts).sort();
+    const convertedOrig = ts.convertCompilerOptionsFromJson(origRawOpts, '.', filePath);
+
+    if (convertedOrig.options.strict === true && convertedProp.options.strict !== true) {
+      const msg = 'compilerOptions.strict downgraded or removed (was true)';
+      contractChanges.push(msg);
+      reasons.push(`tsconfig regression: ${msg}.`);
+    }
+    if (convertedOrig.options.noEmit === true && convertedProp.options.noEmit !== true) {
+      const msg = 'compilerOptions.noEmit disabled or removed (was true)';
+      contractChanges.push(msg);
+      reasons.push(`tsconfig regression: ${msg}.`);
+    }
+    if (convertedOrig.options.isolatedModules === true && convertedProp.options.isolatedModules === false) {
+      const msg = 'compilerOptions.isolatedModules disabled (was true)';
+      contractChanges.push(msg);
+      reasons.push(`tsconfig regression: ${msg}.`);
+    }
+    if (origRawOpts.skipLibCheck === false && propRawOpts.skipLibCheck === true) {
+      warnings.push('tsconfig warning: compilerOptions.skipLibCheck switched from false to true.');
+    }
+    if (origRawOpts.verbatimModuleSyntax !== true && propRawOpts.verbatimModuleSyntax === true) {
+      warnings.push(
+        'tsconfig warning: compilerOptions.verbatimModuleSyntax enabled; verify all type-only imports use "import type".'
+      );
+    }
+
+    const origTypes = Array.isArray(origRawOpts.types)
+      ? origRawOpts.types.filter((t): t is string => typeof t === 'string')
+      : [];
+    const propTypes = Array.isArray(propRawOpts.types)
+      ? propRawOpts.types.filter((t): t is string => typeof t === 'string')
+      : [];
+    const origTypeSet = new Set(origTypes);
+    const addedTypes = propTypes.filter((t) => !origTypeSet.has(t));
+    if (addedTypes.length > 0) {
+      warnings.push(
+        `tsconfig warning: compilerOptions.types added new entries not in baseline (${addedTypes.slice(0, 4).join(', ')}).`
+      );
+    }
+
+    const origPaths = convertedOrig.options.paths;
+    const propPaths = convertedProp.options.paths;
+    if (origPaths && origPaths['@/*']) {
+      if (!propPaths || !Array.isArray(propPaths['@/*']) || propPaths['@/*'].length === 0) {
+        const msg = 'compilerOptions.paths["@/*"] path alias removed';
+        contractChanges.push(msg);
+        reasons.push(`tsconfig regression: ${msg}.`);
+      }
+    }
+
+    if (
+      Array.isArray(origConfigObj.include) &&
+      origConfigObj.include.length > 0 &&
+      Array.isArray(propConfigObj.include)
+    ) {
+      if (propConfigObj.include.length === 0) {
+        const msg = 'tsconfig include array emptied';
+        contractChanges.push(msg);
+        reasons.push(`tsconfig regression: ${msg}.`);
+      } else {
+        const origIncludes = origConfigObj.include
+          .filter((e): e is string => typeof e === 'string')
+          .map((e) => e.trim());
+        const propIncludeSet = new Set(
+          propConfigObj.include
+            .filter((e): e is string => typeof e === 'string')
+            .map((e) => e.trim())
+        );
+        const criticalEntries = origIncludes.filter(
+          (entry) =>
+            entry === 'server.ts' ||
+            entry === './server.ts' ||
+            entry === 'server/**/*' ||
+            entry === 'server/**' ||
+            entry === 'server' ||
+            entry === 'src/**/*' ||
+            entry === 'src/**'
+        );
+        const droppedIncludes = criticalEntries.filter((entry) => {
+          const normalized = entry.replace(/^\.\//, '');
+          if (propIncludeSet.has(entry) || propIncludeSet.has(normalized) || propIncludeSet.has(`./${normalized}`)) {
+            return false;
+          }
+          // Allow replacing a specific server file with a broader server glob (or vice versa is blocked)
+          if (
+            (normalized === 'server.ts' || normalized === 'server/**/*' || normalized === 'server/**') &&
+            (propIncludeSet.has('server/**/*') ||
+              propIncludeSet.has('server/**') ||
+              propIncludeSet.has('server') ||
+              propIncludeSet.has('./server/**/*'))
+          ) {
+            return false;
+          }
+          return true;
+        });
+        if (droppedIncludes.length > 0) {
+          const msg = `tsconfig include dropped existing source glob(s): ${droppedIncludes.join(', ')}`;
+          contractChanges.push(msg);
+          reasons.push(`tsconfig regression: ${msg}.`);
+        }
+      }
+    }
+  }
+
+  const origSet = new Set(origOptKeys);
+  const propSet = new Set(propOptKeys);
+  const droppedExports = origOptKeys.filter((k) => !propSet.has(k));
+  const addedExports = propOptKeys.filter((k) => !origSet.has(k));
+  const unionSize = new Set([...origOptKeys, ...propOptKeys]).size;
+  const drift =
+    unionSize > 0 ? Math.min(1, (droppedExports.length + addedExports.length) / Math.max(1, origOptKeys.length)) : 0;
+
+  return {
+    passed: reasons.length === 0,
+    reasons,
+    warnings,
+    structuralDriftScore: Number(drift.toFixed(2)),
+    originalExports: origOptKeys,
+    proposedExports: propOptKeys,
+    droppedExports,
+    addedExports,
+    contractChanges,
+    syntaxErrors,
+  };
+}
+
+const BROWSER_FORBIDDEN_PROCESS_APIS = [
+  { label: 'process.memoryUsage(', regex: /\bprocess\s*\.\s*memoryUsage\s*\(/g },
+  { label: 'process.hrtime(', regex: /\bprocess\s*\.\s*hrtime\s*\(/g },
+  { label: 'process.exit(', regex: /\bprocess\s*\.\s*exit\s*\(/g },
+];
+
+function stripJsComments(code: string): string {
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+function isClientBrowserFile(filePath: string, original: string, proposed: string): boolean {
+  const normalized = filePath.replace(/\\/g, '/');
+  // Never flag server routes, standalone server files, or V1 engine internals
+  if (/(^|\/)(api|server)\//i.test(normalized) || /^server\./i.test(normalized) || /\/lib\/v1\//i.test(normalized)) {
+    return false;
+  }
+  if (/(^|\/)src\/(components|hooks)\//i.test(normalized)) {
+    return true;
+  }
+  const hasUseClient = (src: string) => /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/.*\n\s*)*['"]use client['"]\s*;?/.test(src);
+  return hasUseClient(proposed) || hasUseClient(original);
+}
+
+function checkBrowserProcessRegression(filePath: string, original: string, proposed: string): string[] {
+  if (!isClientBrowserFile(filePath, original, proposed)) {
+    return [];
+  }
+  const origClean = stripJsComments(original);
+  const propClean = stripJsComments(proposed);
+  const hits: string[] = [];
+
+  for (const api of BROWSER_FORBIDDEN_PROCESS_APIS) {
+    const origCount = (origClean.match(api.regex) || []).length;
+    const propCount = (propClean.match(api.regex) || []).length;
+    if (propCount > origCount) {
+      hits.push(
+        `Client/browser regression: introduced Node-only "${api.label})" call in browser module "${filePath}".`
+      );
+    }
+  }
+  return hits;
+}
+
 export function evaluateAstDiff(
   filePath: string,
   original: string,
@@ -656,6 +1288,10 @@ export function evaluateAstDiff(
 ): AstDiffResult {
   try {
     const lower = filePath.toLowerCase();
+    if (isTsConfigPath(lower)) {
+      return evaluateTsConfigDiff(filePath, original, proposed);
+    }
+
     if (lower.endsWith('.py')) {
       return evaluatePythonAstDiff(original, proposed);
     }
@@ -720,6 +1356,11 @@ export function evaluateAstDiff(
 
     if (SUSPICIOUS_BRANDING_RE.test(proposed) && !SUSPICIOUS_BRANDING_RE.test(original)) {
       reasons.push('Unauthorized placeholder or external branding injection detected in proposed AST.');
+    }
+
+    const browserProcessIssues = checkBrowserProcessRegression(filePath, original, proposed);
+    if (browserProcessIssues.length > 0) {
+      reasons.push(...browserProcessIssues);
     }
 
     return {

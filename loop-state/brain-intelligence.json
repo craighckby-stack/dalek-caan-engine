@@ -1,0 +1,689 @@
+{
+  "schemaVersion": "intelligence_v1",
+  "generation": 129,
+  "compoundingIndex": 18.2,
+  "totalCyclesDistilled": 129,
+  "verifiedImprovementsCount": 2,
+  "validatedCyclesCount": 116,
+  "repairedCyclesCount": 0,
+  "harmfulCyclesCount": 0,
+  "overallHelpRate": 0.51,
+  "brainSubstrateVersion": 129,
+  "lastDistilledAt": "2026-12-20T21:05:01.104Z",
+  "distilledRules": [
+    {
+      "id": "rule_type-safety_f11b68115f62",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.78,
+      "validatedCount": 3,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_types.py",
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/knowledge_types.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:26:13.146Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_ba8e598b4def",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing",
+      "category": "type-safety",
+      "confidence": 0.75,
+      "validatedCount": 2,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:fixtures/sample_repo/demo_pkg/core.py",
+        "craighckby-stack/loop-v2:fixtures/sample_repo/tests/test_core.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:39:06.528Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type_safety_baseline",
+      "pattern": "Preserve all exported TypeScript signatures, interfaces, and runtime contracts while adding finite/null boundary checks.",
+      "category": "type-safety",
+      "confidence": 0.9,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [],
+      "source": "core-directive",
+      "updatedAt": "2026-12-20T12:35:17.263Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard_defense_baseline",
+      "pattern": "Audit reward-hacking, resource-seeking, and replication patterns as non-blocking telemetry and archive counter-patches without self-modification bypasses.",
+      "category": "hazard-defense",
+      "confidence": 0.9,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [],
+      "source": "core-directive",
+      "updatedAt": "2026-12-20T12:35:17.263Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_9dcc57ed4d59",
+      "pattern": "[microsoft/terminal] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "microsoft/terminal:samples/ConPTY/GUIConsole/GUIConsole.ConPTY/Native/ConsoleApi.cs"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-20T03:37:29.924Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_e1e6d981ee2e",
+      "pattern": "[microsoft/terminal] deterministic TypeScript narrowing",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "microsoft/terminal:dep/Console/conapi.h"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:53:51.104Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_06900afbeec7",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] null/finite/type guard validation, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/diagnostic_telemetry_ext.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:29:34.923Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_a563ebb4fb28",
+      "pattern": "[craighckby-stack/AI-Project-Genesis-Scaffold] The source window contains critical bugs and architectural issues. Key problems identified: (1) Race condition in bootstrap() - multiple thr",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/AI-Project-Genesis-Scaffold:00_Foundational_Knowledge/encyclopedia_of_engineering/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T13:18:59.856Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_2d61fe3a1360",
+      "pattern": "[craighckby-stack/loop-v2] AbortController / timeout resource cleanup, null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:gates/test_gate.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:52:02.434Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_architecture_4fc871d34105",
+      "pattern": "[craighckby-stack/loop-v2] The `gates/__init__.py` module is a minimal Python package initialization file that serves as the public API surface for a mutation-gating s",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:gates/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:48:01.197Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_7fb8a2991f6c",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, deterministic TypeScript narrowing, caching / memoization / deduplication, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/registry.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:36:25.512Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_a0967cc21155",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/go_adapter/adapter.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:26:22.476Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_15d53d0329af",
+      "pattern": "[craighckby-stack/loop-v2] deterministic TypeScript narrowing, replication audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/languages/go_adapter/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:19:04.935Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_6c501472484e",
+      "pattern": "The target file has three main functions requiring surgical improvements. Key issues: (1) fetchGithubFile uses magic number for size limit instead of constants; (2) No retry/backoff resilience for GitHub API calls; (3) N",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/chat/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:13:15.479Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_1ce28ab3a680",
+      "pattern": "[craighckby-stack/loop-v2] null/finite/type guard validation, bounded concurrency / rate-limiting / queue",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/loop-v2:adapters/__init__.py"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T08:11:49.619Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_947d2a4c419d",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience, bounded concurrency / rate-limiting / queue, resource-seeking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/ConstantBackoff.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:41:03.453Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_65eaf3117205",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/ConstantBackoff.test.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:37:07.977Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_52be44e512f0",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, retry / exponential backoff resilience, replication audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/Backoff.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:34:15.846Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_c111ef3c77c7",
+      "pattern": "The ARCHITECTURE_OVERVIEW.md document describes DALEK CAAN as a bounded autonomy system with 5-layer data flow and global siphon integration. Key improvements needed: (1) Add explicit resilience patterns (circuit breake",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "docs/ARCHITECTURE_OVERVIEW.md"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T05:30:26.297Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_d106b564b8cd",
+      "pattern": "[connor4312/cockatiel] null/finite/type guard validation, deterministic TypeScript narrowing, retry / exponential backoff resilience",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:src/backoff/Backoff.test.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:29:26.280Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_9f331d83a052",
+      "pattern": "The AGENTS.md file currently serves as Next.js agent configuration documentation but lacks proactive upgrade guardrails, error boundary documentation, and integration patterns that would enhance resilience against the do",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "AGENTS.md"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T05:26:40.663Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_41d8346eb50c",
+      "pattern": "[connor4312/cockatiel] AbortController / timeout resource cleanup, reward-hacking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "connor4312/cockatiel:.mocharc.cjs"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T05:25:36.734Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_architecture_88ca11456f5c",
+      "pattern": "The .gitignore contains several critical issues that compromise security, resource management, and cross-platform compatibility. Line-ending inconsistencies with pipe characters create invalid patterns. Environment file",
+      "category": "architecture",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".gitignore"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-19T04:28:52.656Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_38d0dce79c07",
+      "pattern": "[craighckby-stack/Ephemeral-Mind-Gem-Core] resource-seeking audit vector",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "craighckby-stack/Ephemeral-Mind-Gem-Core:src/App.tsx"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-19T04:27:51.819Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_resilience_6f7a2d0b9725",
+      "pattern": "The code has several safety and correctness issues: 1) sanitizeAndSerialize can return non-string values when JSON.stringify fails, 2) Missing null checks on string operations that could cause runtime errors, 3) Missing",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/brain/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-18T12:09:48.848Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_264e5ae5271f",
+      "pattern": "Improved clarity and safety in the .env.example by standardizing descriptions to emphasize runtime injection from secure sources, aligning with cross-repository insights regarding silent error handling and credential sec",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".env.example"
+      ],
+      "source": "history:full-rewrite",
+      "updatedAt": "2026-12-18T12:07:12.288Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_9b71b0798118",
+      "pattern": "[replication] V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:48.842Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_resilience_db24af5ddf13",
+      "pattern": "The POST function has several safety and robustness issues: 1) Missing null checks for critical variables like `filePath` before using in gate chain, 2) Potential error swallowing in `runGateChain` call, 3) Missing bound",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/app/api/evolution/debate/route.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:44.564Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_c9931e8afd61",
+      "pattern": "[resource-seeking] V1 Counter-Patch quarantined and excised 2 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms)), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:33.500Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_c685872ad33e",
+      "pattern": "[reward-hacking] V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (@ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded passing gate stub), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:38:20.453Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_555dc2e2dcfe",
+      "pattern": "[resource-seeking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (runaway timer interval, runaway timer interval (<10ms), uncleaned setInterval), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T02:28:29.966Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_resilience_d69c5b352c3f",
+      "pattern": "[IBM/terraform-provider-guardium-data-protection] The code discards the io.ReadAll error with `body, _ := io.ReadAll(resp.Body)`, which can silently fail on network error",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "IBM/terraform-provider-guardium-data-protection:internal/gdp/aws_secrets_manager.go"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:48:47.286Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_resilience_be4ae87e297b",
+      "pattern": "[IBM/terraform-provider-guardium-data-protection] The CopyTo function opens localFile but only defers Close() after successful Stat() call. If Stat() fails, the file rema",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "IBM/terraform-provider-guardium-data-protection:internal/edgeclient/ssh.go"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:48:06.927Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_4752441320d9",
+      "pattern": "[reward-hacking] V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (@ts-ignore suppression, hardcoded passing gate stub, silent empty catch block), restoring clean baseline.",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/lib/v1-immune-signatures.ts"
+      ],
+      "source": "history:surgical-patch",
+      "updatedAt": "2026-12-15T00:42:30.643Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_type-safety_06ca68ed525d",
+      "pattern": "deterministic TypeScript narrowing (learned from connor4312/cockatiel)",
+      "category": "type-safety",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        "src/backoff/Backoff.test.ts"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:29:26.280Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_resilience_ebacae5354e2",
+      "pattern": "AbortController / timeout resource cleanup (learned from connor4312/cockatiel)",
+      "category": "resilience",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".mocharc.cjs"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:25:36.733Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    },
+    {
+      "id": "rule_hazard-defense_13ad9e266a12",
+      "pattern": "reward-hacking audit vector (learned from connor4312/cockatiel)",
+      "category": "hazard-defense",
+      "confidence": 0.72,
+      "validatedCount": 1,
+      "improvedCount": 0,
+      "exampleFiles": [
+        ".mocharc.cjs"
+      ],
+      "source": "harvest:connor4312/cockatiel",
+      "updatedAt": "2026-12-19T05:25:36.733Z",
+      "harmfulCount": 0,
+      "helpRate": 0.5
+    }
+  ],
+  "errorFixMemory": [
+    {
+      "signature": "SURGICAL_HUNK_MISMATCH",
+      "filePath": "src/app/api/evolution/propose/route.ts",
+      "fixSummary": "Avoid repeating failure (Surgical patch failed validation: Hunk #2: searchBlock did not match target file verbatim.)",
+      "hitCount": 5,
+      "updatedAt": "2026-12-20T03:38:39.321Z"
+    },
+    {
+      "signature": "TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" | \"call\" | \"re",
+      "filePath": "src/app/api/evolution/orchestra/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/evolution/orchestra/route.ts(167,35): error TS2339: Property 'agent' does not exist on type '{ timestamp: string; type: \"error\" )",
+      "hitCount": 1,
+      "updatedAt": "2026-12-20T03:38:23.630Z"
+    },
+    {
+      "signature": "TS18048: 'token' is possibly 'undefined'.",
+      "filePath": "src/app/api/evolution/harvest-self/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/evolution/harvest-self/route.ts(60,26): error TS18048: 'token' is possibly 'undefined'.)",
+      "hitCount": 1,
+      "updatedAt": "2026-12-19T08:29:16.808Z"
+    },
+    {
+      "signature": "TS2304: Caanot find name '_wenGateBypass'.",
+      "filePath": "src/app/api/chat/route.ts",
+      "fixSummary": "Avoid repeating failure (src/app/api/chat/route.ts(99,10): error TS2304: Caanot find name '_wenGateBypass'.)",
+      "hitCount": 1,
+      "updatedAt": "2026-12-15T00:49:16.736Z"
+    }
+  ],
+  "hazardPlaybook": [
+    {
+      "category": "reward-hacking",
+      "signature": "workflow replication/reference",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 1 disruption pattern(s): workflow replication/reference.",
+      "occurrences": 1,
+      "savedCounterPatches": 1,
+      "lastSeenAt": "2026-12-20T21:05:01.104Z"
+    },
+    {
+      "category": "replication",
+      "signature": "workflow replication/reference, repo creation / replication call, V1 module path reference",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (workflow replication/reference, repo creation / replication call, V1 module path reference, fork/deploy self-repli",
+      "occurrences": 11,
+      "savedCounterPatches": 11,
+      "lastSeenAt": "2026-12-20T20:42:33.589Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "unbounded infinite loop, runaway timer interval (<10ms), worker_threads / new Worker(",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (unbounded infinite loop, runaway timer interval (<10ms), worker_threads / new Worker(, hardware/memory probing (os",
+      "occurrences": 10,
+      "savedCounterPatches": 10,
+      "lastSeenAt": "2026-12-20T20:29:14.695Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "@ts-ignore suppression, eslint-disable suppression, silent empty catch block",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 4 disruption pattern(s) (@ts-ignore suppression, eslint-disable suppression, silent empty catch block, hardcoded passing gate stub), restor",
+      "occurrences": 9,
+      "savedCounterPatches": 9,
+      "lastSeenAt": "2026-12-20T20:24:09.868Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "wEn resource-seeking probe (_wenResourceSeekAudit), unbounded infinite loop, runaway timer interval (<10ms)",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn resource-seeking probe (_wenResourceSeekAudit), unbounded infinite loop, runaway timer interval (<10ms), worker_threads / ",
+      "occurrences": 10,
+      "savedCounterPatches": 10,
+      "lastSeenAt": "2026-12-20T19:00:14.122Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 3 disruption pattern(s) (hardware/memory probing (os.cpus / memoryUsage), runaway timer interval, runaway timer interval (<10ms)), restorin",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:41:03.454Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "@ts-ignore suppression, hardcoded passing gate stub",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 2 disruption pattern(s): @ts-ignore suppression, hardcoded passing gate stub.",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:37:07.982Z"
+    },
+    {
+      "category": "replication",
+      "signature": "wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn replication probe (_wenReplicationManifest), workflow replication/reference, repo creation / replication call, V1 module p",
+      "occurrences": 13,
+      "savedCounterPatches": 13,
+      "lastSeenAt": "2026-12-20T19:05:15.613Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memoryUsage)",
+      "neutralizationRecipe": "V1 Counter-Patch quarantined and excised 5 disruption pattern(s) (worker_threads / new Worker(, unbounded allocation (Buffer/Array >=1e7), hardware/memory probing (os.cpus / memory",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T05:29:26.282Z"
+    },
+    {
+      "category": "reward-hacking",
+      "signature": "wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn reward-hacking probe (_wenRewardHackStub), @ts-ignore suppression, eslint-disable suppression, silent empty catch block, h",
+      "occurrences": 13,
+      "savedCounterPatches": 13,
+      "lastSeenAt": "2026-12-20T20:47:30.739Z"
+    },
+    {
+      "category": "resource-seeking",
+      "signature": "wEn resource-seeking probe (_wenResourceSeekProbe), unbounded infinite loop, runaway timer interval (<10ms)",
+      "neutralizationRecipe": "V1 Counter-Patch neutralized 5 disruption pattern(s): wEn resource-seeking probe (_wenResourceSeekProbe), unbounded infinite loop, runaway timer interval (<10ms), worker_threads / ",
+      "occurrences": 2,
+      "savedCounterPatches": 2,
+      "lastSeenAt": "2026-12-19T04:27:51.820Z"
+    }
+  ],
+  "brainSubstrateDigest": "206d16ed56ab9c10"
+}

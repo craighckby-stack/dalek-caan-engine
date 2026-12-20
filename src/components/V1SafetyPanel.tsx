@@ -781,7 +781,10 @@ export default function V1SafetyPanel({
                 </span>
               </div>
               <div className="text-[8px] font-mono text-gray-400 tabular-nums">
-                Rules: {snapshot.intelligenceSummary.distilledRulesCount} · Improved: {snapshot.intelligenceSummary.verifiedImprovementsCount} · Fixes: {snapshot.intelligenceSummary.errorFixMemoryCount} · Hazards: {snapshot.intelligenceSummary.hazardPlaybookCount}
+                Rules: {snapshot.intelligenceSummary.distilledRulesCount} · Improved: {snapshot.intelligenceSummary.verifiedImprovementsCount} · Help Rate: {Math.round((snapshot.intelligenceSummary.overallHelpRate ?? 0) * 100)}%{(snapshot.intelligenceSummary.demotedRulesCount ?? 0) > 0 ? ` · Demoted: ${snapshot.intelligenceSummary.demotedRulesCount}` : ''}
+              </div>
+              <div className="text-[8px] font-mono text-gray-500 tabular-nums">
+                Fixes: {snapshot.intelligenceSummary.errorFixMemoryCount} · Hazards: {snapshot.intelligenceSummary.hazardPlaybookCount} · Harmful Cycles: {snapshot.intelligenceSummary.harmfulCyclesCount ?? 0}
               </div>
               <div className="flex items-center justify-between gap-1.5">
                 <span className="text-[8px] font-mono text-gray-500 whitespace-nowrap">TOURNAMENT SEARCH</span>
@@ -807,6 +810,54 @@ export default function V1SafetyPanel({
                   })}
                 </div>
               </div>
+              {snapshot.scheduler && (
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.04] text-[8px] font-mono">
+                  <div className="min-w-0">
+                    <span className="text-gray-500">CADENCE SCHEDULER: </span>
+                    <span
+                      className="font-bold"
+                      style={{
+                        color: snapshot.scheduler.enabled ? COLORS.green : COLORS.textMuted,
+                      }}
+                    >
+                      {snapshot.scheduler.running
+                        ? 'RUNNING'
+                        : snapshot.scheduler.enabled
+                          ? `ARMED (${Math.round(snapshot.scheduler.intervalMs / 60000)}m)`
+                          : 'OFF'}
+                    </span>
+                    {snapshot.scheduler.pausedReason && (
+                      <div className="text-[7px] text-amber-300/80 truncate" title={snapshot.scheduler.pausedReason}>
+                        {snapshot.scheduler.pausedReason}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      dispatchAction(
+                        {
+                          action: snapshot.scheduler?.enabled ? 'stop-scheduler' : 'start-scheduler',
+                          intervalMs: 15 * 60 * 1000,
+                          maxCycles: 1,
+                          dryRun: true,
+                        },
+                        snapshot.scheduler?.enabled ? 'Stop Scheduler' : 'Start Scheduler'
+                      )
+                    }
+                    className="px-1.5 py-0.5 rounded text-[8px] font-bold cursor-pointer shrink-0 disabled:opacity-40"
+                    style={{
+                      color: snapshot.scheduler.enabled ? COLORS.dalekRed : COLORS.cyan,
+                      background: snapshot.scheduler.enabled ? 'rgba(255,59,48,0.1)' : 'rgba(0,255,204,0.08)',
+                      border: `1px solid ${snapshot.scheduler.enabled ? 'rgba(255,59,48,0.35)' : 'rgba(0,255,204,0.3)'}`,
+                    }}
+                    title="Toggle bounded server-side autonomous cadence runner (auto-pauses on safe-mode or missing providers)"
+                  >
+                    {snapshot.scheduler.enabled ? 'STOP' : 'START 15m'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

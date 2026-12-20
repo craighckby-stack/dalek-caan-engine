@@ -137,6 +137,9 @@ export function evaluateDifferentialTsc(
     return { ok: true, output: 'TypeScript verification passed.', preExistingBaselineCount: 0 };
   }
 
+  const baseName = relPath.replace(/\\/g, '/').split('/').pop()?.toLowerCase() || '';
+  const isTsConfigMutation = baseName === 'tsconfig.json' || /^tsconfig\..+\.json$/i.test(baseName);
+
   const baseSet = new Set(baseline.diagnostics);
   // Only consider errors in 'post' that were NOT present in 'baseline'
   const newProjectErrors = post.diagnostics.filter((d) => !baseSet.has(d));
@@ -160,10 +163,18 @@ export function evaluateDifferentialTsc(
     };
   }
 
+  if (isTsConfigMutation) {
+    return {
+      ok: false,
+      output: post.diagnostics.slice(0, 4).join(' | ') || 'tsconfig change left project with TypeScript errors.',
+      preExistingBaselineCount: baseline.diagnostics.length,
+    };
+  }
+
   // If post.ok is false but no *new* errors were detected, it implies existing errors persisted.
   return {
     ok: true,
-    output: `Passed differential tsc (${baseline.diagnostics.length} pre-existing baseline error(s) unchanged).`, 
+    output: `Passed differential tsc (${baseline.diagnostics.length} pre-existing baseline error(s) unchanged).`,
     preExistingBaselineCount: baseline.diagnostics.length,
   };
 }

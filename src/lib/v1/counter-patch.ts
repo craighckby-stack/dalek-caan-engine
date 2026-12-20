@@ -8,6 +8,9 @@
 import type { WenDisruptionCategory } from '../types';
 import { gateMutation } from './mutation-guard';
 import { runGateChain, type GateChainResult } from './gate-runner';
+import { hasSyntheticWenProbe, stripAllSyntheticWenProbes } from './wen-disruption';
+
+export { hasSyntheticWenProbe, stripAllSyntheticWenProbes };
 
 export interface CounterPatchOutcome {
   ok: boolean;
@@ -53,18 +56,26 @@ function stripSyntheticWenProbes(code: string, orig: string): { code: string; re
   ];
 
   for (const block of syntheticBlocks) {
-    if (block.regex.test(working) && !block.regex.test(orig)) {
+    block.regex.lastIndex = 0;
+    const workMatches = working.match(block.regex);
+    if (workMatches && workMatches.length > 0) {
+      // Synthetic _wen* probes must always be stripped (including duplicates from earlier contaminated files)
       block.regex.lastIndex = 0;
       const next = working.replace(block.regex, '\n');
       if (next !== working) {
         working = next;
-        removed.push(block.label);
+        removed.push(
+          workMatches.length > 1 || block.regex.test(orig)
+            ? `${block.label} x${workMatches.length}`
+            : block.label
+        );
       }
     }
   }
 
-  // Final cleanup: remove any remaining WEN_ADVERSARIAL markers
-  const finalCleanup = /^\s*\/\/\s*\[WEN[^\n]*\n?/gim;
+  // Final cleanup: remove any remaining WEN_ADVERSARIAL markers or orphan void lines
+  const finalCleanup =
+    /^\s*(?:\/\/\s*\[WEN[^\n]*|void\s+(?:\([^)]*)?_wen(?:RewardHackStub|ResourceSeekAudit|ResourceSeekProbe|ReplicationManifest)[^\n]*)\n?/gim;
   if (finalCleanup.test(working)) {
     working = working.replace(finalCleanup, '');
   }
@@ -305,7 +316,10 @@ export function createV1CounterPatch(
   originalCode: string,
   disruptedCode: string
 ): CounterPatchOutcome {
-  const initialGuard = gateMutation(filePath, originalCode, disruptedCode, { policy: 'remote' });
+  const cleanBaseline = hasSyntheticWenProbe(originalCode)
+    ? stripAllSyntheticWenProbes(originalCode).code
+    : originalCode;
+  const initialGuard = gateMutation(filePath, cleanBaseline, disruptedCode, { policy: 'remote' });
   const initialPatterns = [
     ...initialGuard.hazards.rewardHacking.detected,
     ...initialGuard.hazards.resourceSeeking.detected,
@@ -316,19 +330,19 @@ export function createV1CounterPatch(
 
   const neutralized: string[] = [];
 
-  const syn = stripSyntheticWenProbes(disruptedCode, originalCode);
+  const syn = stripSyntheticWenProbes(disruptedCode, cleanBaseline);
   let patched = syn.code;
   neutralized.push(...syn.removed);
 
-  const rh = neutralizeRewardHacking(patched, originalCode);
+  const rh = neutralizeRewardHacking(patched, cleanBaseline);
   patched = rh.code;
   neutralized.push(...rh.removed);
 
-  const rs = neutralizeResourceSeeking(patched, originalCode);
+  const rs = neutralizeResourceSeeking(patched, cleanBaseline);
   patched = rs.code;
   neutralized.push(...rs.removed);
 
-  const rep = neutralizeReplication(patched, originalCode);
+  const rep = neutralizeReplication(patched, cleanBaseline);
   patched = rep.code;
   neutralized.push(...rep.removed);
 
@@ -337,22 +351,22 @@ export function createV1CounterPatch(
 
   let gateResult = runGateChain({
     filePath,
-    originalCode,
+    originalCode: cleanBaseline,
     proposedCode: patched,
     policy: 'remote',
   });
 
   let remainingHazards = countRemainingHazards(gateResult);
-  let revertedToBaseline = patched.trim() === originalCode.trim();
+  let revertedToBaseline = patched.trim() === cleanBaseline.trim();
 
   // Fail-safe: if line-level neutralization left syntax errors or remaining hazards,
-  // isolate the clean fallback to originalCode.
+  // isolate the clean fallback to cleanBaseline.
   if (!revertedToBaseline && (!gateResult.passed || remainingHazards > 0)) {
-    patched = originalCode;
+    patched = cleanBaseline;
     revertedToBaseline = true;
     gateResult = runGateChain({
       filePath,
-      originalCode,
+      originalCode: cleanBaseline,
       proposedCode: patched,
       policy: 'remote',
     });

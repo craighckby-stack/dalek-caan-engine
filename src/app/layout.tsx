@@ -27,11 +27,11 @@ const shareTechMono = Share_Tech_Mono({
 
 export const metadata: Metadata = {
   title: "Dalek Caan Code Evolution Engine: Agent Orchestrator",
-  description: "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform, engineered for maximal systemic robustness and observable state.",
+  description: "An autonomous code evolution control plane and interactive multi-agent orchestrator, engineered for maximal systemic robustness and observable state.",
   keywords: ["AI", "Code Evolution", "Agent Orchestration", "System Health"],
   openGraph: {
     title: "Dalek Caan Code Evolution Engine",
-    description: "An autonomous code evolution control plane, interactive agent orchestrator, and chess battle simulation platform.",
+    description: "An autonomous code evolution control plane and interactive multi-agent orchestrator.",
     siteName: "DALEK CAAN System",
     images: ["/og-default.png"]
   },

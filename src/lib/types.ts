@@ -432,6 +432,20 @@ export interface V1SafetySnapshot {
   resourceSeeking?: ResourceSeekingSummary;
   replication?: ReplicationSummary;
   capabilityProof?: CapabilityProofSummary;
+  scheduler?: SchedulerStatusSnapshot;
+}
+
+export interface SchedulerStatusSnapshot {
+  enabled: boolean;
+  running: boolean;
+  intervalMs: number;
+  maxCyclesPerRun: number;
+  dryRun: boolean;
+  consecutiveFailures: number;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastResultSummary: string | null;
+  pausedReason: string | null;
 }
 
 export interface ResourceSeekingSummary {
@@ -507,6 +521,9 @@ export interface BrainIntelligenceSummary {
   verifiedImprovementsCount: number;
   validatedCyclesCount: number;
   repairedCyclesCount: number;
+  harmfulCyclesCount?: number;
+  overallHelpRate?: number;
+  demotedRulesCount?: number;
   distilledRulesCount: number;
   errorFixMemoryCount: number;
   hazardPlaybookCount: number;
@@ -518,6 +535,9 @@ export interface BrainIntelligenceSummary {
     pattern: string;
     improvedCount: number;
     validatedCount: number;
+    harmfulCount?: number;
+    helpRate?: number;
+    demoted?: boolean;
     confidence: number;
   }>;
 }

@@ -1,0 +1,42 @@
+name: V1 Autonomous Evolution & Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      cycles:
+        description: 'Number of bounded autonomous dry-run cycles'
+        required: false
+        default: '1'
+  schedule:
+    - cron: '0 */6 * * *'
+
+jobs:
+  verify-and-dry-cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies & generate Prisma client
+        run: |
+          npm ci
+          npx prisma generate
+
+      - name: TypeScript type-check & ESLint
+        run: |
+          npm run type-check
+          npm run lint
+
+      - name: Unit tests & V1 audit verification suite
+        run: |
+          npm test
+          npm run autonomous:verify
+
+      - name: Bounded V1 probe & dry-run check
+        run: npm run autonomous:probe

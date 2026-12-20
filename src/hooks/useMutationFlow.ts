@@ -2,6 +2,7 @@
 
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { createId, createMessage, parseOwnerRepoInput } from '@/lib/page-utils';
+import { hasSyntheticWenProbe, stripAllSyntheticWenProbes } from '@/lib/v1/wen-disruption';
 import type {
   AgentVote,
   EvolutionLogEntry,
@@ -188,10 +189,17 @@ export function useMutationFlow(params: UseMutationFlowParams) {
       const effectiveRepo = parsedCombo ? parsedCombo.repo : rawRepo;
       const baseBranch = (repoConfig.branch || branchInput || 'main').trim() || 'main';
       const cleanFilePath = (mutation.filePath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      const contentPayload =
+      const rawContentPayload =
         typeof mutation.proposedCode === 'string'
           ? mutation.proposedCode
           : String(mutation.originalContent ?? '');
+      const candidateCleanPayload =
+        hasSyntheticWenProbe(rawContentPayload)
+          ? mutation.v1CounterPatch?.patchedCode && !hasSyntheticWenProbe(mutation.v1CounterPatch.patchedCode)
+            ? mutation.v1CounterPatch.patchedCode
+            : stripAllSyntheticWenProbes(rawContentPayload).code
+          : rawContentPayload;
+      const contentPayload = candidateCleanPayload;
 
       if (!effectiveToken && connectionStatus.github !== 'connected') {
         addCaanMessage('Mutation failed: GitHub token is missing or expired. Reconnect GitHub via SET TOKEN / CONFIGURE.');
@@ -336,6 +344,20 @@ export function useMutationFlow(params: UseMutationFlowParams) {
           clearTimeout(timeoutId);
           setIsLoading(false);
         }
+        return;
+      }
+
+      if (
+        contentPayload.trim().length > 0 &&
+        typeof mutation.originalContent === 'string' &&
+        contentPayload.trim() === mutation.originalContent.trim()
+      ) {
+        setIsLoading(false);
+        setPendingMutation(null);
+        addSystemMessage(
+          `V1 COUNTER-PATCH GUARD: Skipping remote commit for ${cleanFilePath} because stripping synthetic/no-op changes restored baseline (zero functional diff).`
+        );
+        addLogEntry('REJECT', `Skipped zero-diff remote commit for ${cleanFilePath} after V1 probe cleanup.`);
         return;
       }
 

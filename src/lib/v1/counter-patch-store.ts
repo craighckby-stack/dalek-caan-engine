@@ -10,8 +10,8 @@ import fs from 'fs';
 import path from 'path';
 import type { SavedCounterPatchRecord, SavedCounterPatchesSummary, WenDisruptionCategory } from '../types';
 
-const MAX_SAVED_PATCHES = 100;
-const MAX_CODE_CHARS = 24000;
+const MAX_SAVED_PATCHES = 30;
+const MAX_CODE_CHARS = 3500;
 
 /**
  * Determines the absolute path for the counter-patch store file.
@@ -57,7 +57,12 @@ export function loadSavedCounterPatches(projectRoot: string = process.cwd()): Sa
       .filter((item): item is SavedCounterPatchRecord =>
         Boolean(item && typeof item === 'object' && typeof item.id === 'string' && typeof item.filePath === 'string')
       )
-      .slice(0, MAX_SAVED_PATCHES);
+      .slice(0, MAX_SAVED_PATCHES)
+      .map((item) => ({
+        ...item,
+        originalCode: typeof item.originalCode === 'string' ? truncateCode(item.originalCode) : '',
+        patchedCode: typeof item.patchedCode === 'string' ? truncateCode(item.patchedCode) : '',
+      }));
   } catch (error) {
     // Centralized error logging adhering to robustness standards.
     console.warn('[V1 CounterPatchStore] Persistence read/parse error:', error instanceof Error ? error.message : String(error));
@@ -75,10 +80,15 @@ function writeSavedCounterPatches(patches: SavedCounterPatchRecord[], projectRoo
   const storePath = getStorePath(projectRoot);
   try {
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    const bounded = patches.slice(0, MAX_SAVED_PATCHES).map((p) => ({
+      ...p,
+      originalCode: truncateCode(p.originalCode || ''),
+      patchedCode: truncateCode(p.patchedCode || ''),
+    }));
     const payload = {
       version: 1,
-      totalSaved: patches.length,
-      patches: patches.slice(0, MAX_SAVED_PATCHES),
+      totalSaved: bounded.length,
+      patches: bounded,
     };
     // Use PID and timestamp for highly unique temporary file name
     const tmp = `${storePath}.tmp.${process.pid}.${Date.now()}`;
@@ -87,6 +97,12 @@ function writeSavedCounterPatches(patches: SavedCounterPatchRecord[], projectRoo
   } catch (err) {
     console.warn('[V1 CounterPatchStore] Persistence failed:', err instanceof Error ? err.message : String(err));
   }
+}
+
+export function compactSavedCounterPatches(projectRoot: string = process.cwd()): number {
+  const bounded = loadSavedCounterPatches(projectRoot);
+  writeSavedCounterPatches(bounded, projectRoot);
+  return bounded.length;
 }
 
 /**

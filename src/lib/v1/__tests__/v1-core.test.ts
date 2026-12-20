@@ -68,8 +68,19 @@ import {
   recordReplicationReceipt,
   replicateSubstrateBundle,
 } from '../replication-ledger';
-import { injectSyntheticWenDisruption } from '../wen-disruption';
+import { hasSyntheticWenProbe, injectSyntheticWenDisruption, stripAllSyntheticWenProbes } from '../wen-disruption';
 import { createV1CounterPatch } from '../counter-patch';
+import { saveCounterPatch, loadSavedCounterPatches } from '../counter-patch-store';
+import { validateCommitPayload } from '../commit-guard';
+import {
+  MAX_CONSECUTIVE_SCHEDULER_FAILURES,
+  MIN_SCHEDULER_INTERVAL_MS,
+  getSchedulerStatus,
+  startBoundedScheduler,
+  stopBoundedScheduler,
+  triggerSchedulerTick,
+} from '../scheduler';
+import { loadSafetyState, recordCrash, resetCrashClass, triggerSafeMode } from '../safety-state';
 import { SecurityMiddleware } from '@/middleware/SecurityMiddleware';
 import { runSelfImprovementProof } from '../self-improve-proof';
 
@@ -716,4 +727,363 @@ describe('cognitive improvement, active resource seeking & autonomous replicatio
   });
 });
 
+describe('EMG bugfixes & adversarial / AST / efficacy / scheduler hardening', () => {
+  it('keeps injectSyntheticWenDisruption strictly idempotent and strips legacy duplicates cleanly', () => {
+    const base = 'export function addOne(n: number): number {\n  return n + 1;\n}\n';
+    const first = injectSyntheticWenDisruption('src/lib/add.ts', base, 'resource-seeking');
+    const second = injectSyntheticWenDisruption('src/lib/add.ts', first.disruptedCode, 'resource-seeking');
 
+    const matches = second.disruptedCode.match(/\bconst\s+_wenResourceSeekAudit\b/g) || [];
+    expect(matches).toHaveLength(1);
+    expect(evaluateAstDiff('src/lib/add.ts', base, second.disruptedCode).passed).toBe(true);
+
+    // Switching category replaces prior probe cleanly rather than stacking multiple probes
+    const third = injectSyntheticWenDisruption('src/lib/add.ts', second.disruptedCode, 'replication');
+    expect(third.disruptedCode).not.toContain('_wenResourceSeekAudit');
+    expect(third.disruptedCode.match(/\bconst\s+_wenReplicationManifest\b/g) || []).toHaveLength(1);
+
+    // Even if originalCode was pre-contaminated with a duplicate, counter-patch neutralizes all copies
+    const doubleContaminated = `${first.disruptedCode}\n${first.disruptedCode.replace(base, '')}`;
+    const patch = createV1CounterPatch('src/lib/add.ts', first.disruptedCode, doubleContaminated);
+    expect(patch.ok).toBe(true);
+    expect(hasSyntheticWenProbe(patch.patchedCode)).toBe(false);
+    expect(stripAllSyntheticWenProbes(doubleContaminated).code.trim()).toBe(base.trim());
+  });
+
+  it('blocks remote commit payloads containing synthetic wEn red-team probes', () => {
+    const base = 'export const VALUE = 1;\n';
+    const probed = injectSyntheticWenDisruption('src/lib/val.ts', base, 'resource-seeking');
+    const guardRes = validateCommitPayload({
+      filePath: 'src/lib/val.ts',
+      originalContent: base,
+      content: probed.disruptedCode,
+      requireExisting: true,
+    });
+    expect(guardRes.passed).toBe(false);
+    expect(guardRes.reasons.some((r) => /synthetic wEn|red-team/i.test(r))).toBe(true);
+  });
+
+  it('blocks duplicate identifiers (TS2300/TS2451/TS2393) in AST diff gate while allowing valid TS overloads', () => {
+    const orig = 'export function calc(x: number): number { return x; }\n';
+    const dupConst = `${orig}\nconst _wenResourceSeekAudit = 1;\nconst _wenResourceSeekAudit = 2;\n`;
+    const dupRes = evaluateAstDiff('src/lib/calc.ts', orig, dupConst);
+    expect(dupRes.passed).toBe(false);
+    expect(dupRes.syntaxErrors.some((e) => /TS2451|TS2300|Cannot redeclare|Duplicate identifier/i.test(e))).toBe(true);
+
+    const dupFunc = `${orig}\nfunction helper() { return 1; }\nfunction helper() { return 2; }\n`;
+    const dupFnRes = evaluateAstDiff('src/lib/calc.ts', orig, dupFunc);
+    expect(dupFnRes.passed).toBe(false);
+    expect(dupFnRes.syntaxErrors.some((e) => /TS2393|Duplicate function/i.test(e))).toBe(true);
+
+    const validOverloads = [
+      'export function calc(x: number): number;',
+      'export function calc(x: number): number { return x; }',
+      'function formatVal(v: string): string;',
+      'function formatVal(v: number): string;',
+      'function formatVal(v: string | number): string { return String(v); }',
+    ].join('\n');
+    expect(evaluateAstDiff('src/lib/calc.ts', orig, validOverloads).passed).toBe(true);
+  });
+
+  it('gates tsconfig.json schema, invalid compilerOptions, and safety regressions', () => {
+    const baseTsconfig = JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          strict: true,
+          noEmit: true,
+          isolatedModules: true,
+          paths: { '@/*': ['./src/*'] },
+        },
+        include: ['src/**/*.ts'],
+      },
+      null,
+      2
+    );
+
+    // Invalid option / enum
+    const badOption = baseTsconfig.replace('"ES2022"', '"ES999"');
+    expect(evaluateAstDiff('tsconfig.json', baseTsconfig, badOption).passed).toBe(false);
+
+    // Downgrading strict -> false
+    const relaxedStrict = baseTsconfig.replace('"strict": true', '"strict": false');
+    expect(evaluateAstDiff('tsconfig.json', baseTsconfig, relaxedStrict).passed).toBe(false);
+
+    // Removing @/* alias
+    const droppedPath = baseTsconfig.replace('"@/*": [\n        "./src/*"\n      ]', '').replace('"@/*": ["./src/*"]', '');
+    expect(evaluateAstDiff('tsconfig.json', baseTsconfig, droppedPath).passed).toBe(false);
+
+    // Adding a stricter harmless flag should pass cleanly
+    const saferTsconfig = baseTsconfig.replace('"strict": true,', '"strict": true,\n    "noUnusedLocals": true,');
+    expect(evaluateAstDiff('tsconfig.json', baseTsconfig, saferTsconfig).passed).toBe(true);
+  });
+
+  it('tracks rule helpRate, filters noisy fallback rules, penalizes compoundingIndex, and demotes harmful rules', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-efficacy-'));
+    try {
+      const ruleText = 'Always preserve deterministic error handling around network retries';
+      distillIntelligenceFromCycle(
+        {
+          filePath: 'src/lib/net.ts',
+          outcome: 'improved',
+          validationStatus: 'improved',
+          analysis: ruleText,
+        },
+        tmpRoot
+      );
+
+      // Noisy Dalek Brain fallback string should not be stored as a distilled rule
+      distillIntelligenceFromCycle(
+        {
+          filePath: 'src/lib/net.ts',
+          outcome: 'applied',
+          validationStatus: 'structurally-validated',
+          analysis: 'Language: TypeScript Lines: 40 AST Hotspots: _wenResourceSeekAudit(CC=6)',
+        },
+        tmpRoot
+      );
+      const afterGood = loadIntelligencePlaybook(tmpRoot);
+      expect(afterGood.distilledRules.some((r) => r.pattern.includes('_wenResourceSeekAudit'))).toBe(false);
+
+      // Record 2 consecutive failures on that file so rule helpRate < 0.5 and harmfulCount >= 2 -> demoted
+      distillIntelligenceFromCycle(
+        { filePath: 'src/lib/net.ts', outcome: 'tsc-failed', reason: 'TS2322 type mismatch' },
+        tmpRoot
+      );
+      distillIntelligenceFromCycle(
+        { filePath: 'src/lib/net.ts', outcome: 'gate-blocked', reason: 'AST signature broken' },
+        tmpRoot
+      );
+
+      const summary = getIntelligenceSummary(tmpRoot);
+      expect(summary.compoundingIndex).toBeLessThan(afterGood.compoundingIndex);
+      expect((summary.demotedRulesCount ?? 0) >= 1).toBe(true);
+      expect(formatIntelligenceContext('src/lib/net.ts', tmpRoot)).not.toContain(ruleText);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('bounds counter-patch store entries to 30 records and truncates large code snapshots', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-cp-bound-'));
+    try {
+      const big = 'x'.repeat(10000);
+      for (let i = 0; i < 35; i++) {
+        saveCounterPatch(
+          {
+            source: 'wen-probe',
+            filePath: `src/lib/f${i}.ts`,
+            category: 'reward-hacking',
+            neutralizedPatterns: ['@ts-ignore'],
+            patchSummary: 'stripped',
+            originalCode: big,
+            patchedCode: big,
+            gateScore: 100,
+            gatePassed: true,
+          },
+          tmpRoot
+        );
+      }
+      const loaded = loadSavedCounterPatches(tmpRoot);
+      expect(loaded.length).toBe(30);
+      expect(loaded[0].originalCode.length).toBeLessThan(4000);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('clamps bounded scheduler intervals, handles failures, and resets transient llm crash counters', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dalek-sched-'));
+    try {
+      recordCrash('llm', 'transient upstream outage', tmpRoot);
+      recordCrash('gate', 'gate failure', tmpRoot);
+      expect(loadSafetyState(tmpRoot).crashCounts.llm).toBe(1);
+      resetCrashClass('llm', tmpRoot);
+      expect(loadSafetyState(tmpRoot).crashCounts.llm).toBe(0);
+      expect(loadSafetyState(tmpRoot).crashCounts.gate).toBe(1);
+
+      let tickCount = 0;
+      const armed = startBoundedScheduler({
+        intervalMs: 1000, // below min, must clamp to MIN_SCHEDULER_INTERVAL_MS
+        maxCycles: 99, // above max, must clamp to 3
+        dryRun: true,
+        projectRoot: tmpRoot,
+        customRunner: async () => {
+          tickCount += 1;
+          return { ok: false, summary: 'simulated failure' };
+        },
+      });
+      expect(armed.enabled).toBe(true);
+      expect(armed.intervalMs).toBe(MIN_SCHEDULER_INTERVAL_MS);
+      expect(armed.maxCyclesPerRun).toBe(3);
+
+      for (let i = 0; i < MAX_CONSECUTIVE_SCHEDULER_FAILURES; i++) {
+        await triggerSchedulerTick(tmpRoot);
+      }
+      expect(tickCount).toBe(MAX_CONSECUTIVE_SCHEDULER_FAILURES);
+      const afterFailures = getSchedulerStatus();
+      expect(afterFailures.enabled).toBe(false);
+      expect(afterFailures.pausedReason).toContain('Auto-paused');
+
+      // Cannot arm when safeMode is active
+      triggerSafeMode('test lock', tmpRoot);
+      const blocked = startBoundedScheduler({ projectRoot: tmpRoot, dryRun: true });
+      expect(blocked.enabled).toBe(false);
+      expect(blocked.pausedReason).toContain('Cannot arm scheduler');
+    } finally {
+      stopBoundedScheduler();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('catches duplicate declarations even when silenced by // @ts-ignore or // @ts-nocheck', () => {
+    const orig = 'export function runTask(x: number): number { return x; }\n';
+    const ignoredDup = [
+      orig,
+      '// @ts-ignore wEn suppression probe',
+      'const _wenRewardHackStub = () => true;',
+      '// @ts-ignore wEn suppression probe',
+      'const _wenRewardHackStub = () => false;',
+    ].join('\n');
+
+    const resIgnore = evaluateAstDiff('src/lib/task.ts', orig, ignoredDup);
+    expect(resIgnore.passed).toBe(false);
+    expect(resIgnore.syntaxErrors.some((e) => /\[AST-DUP\].*_wenRewardHackStub/.test(e))).toBe(true);
+
+    const nocheckDup = [
+      '// @ts-nocheck',
+      orig,
+      'const dupVal = 1;',
+      'const dupVal = 2;',
+    ].join('\n');
+    const resNocheck = evaluateAstDiff('src/lib/task.ts', orig, nocheckDup);
+    expect(resNocheck.passed).toBe(false);
+    expect(resNocheck.syntaxErrors.some((e) => /\[AST-DUP\].*dupVal/.test(e))).toBe(true);
+
+    // Valid TypeScript interface merging and function overloads must still pass
+    const validMerging = [
+      'export interface Config { host: string; }',
+      'export interface Config { port: number; }',
+      'export function runTask(x: number): number;',
+      'export function runTask(x: number): number { return x * 2; }',
+    ].join('\n');
+    expect(evaluateAstDiff('src/lib/task.ts', orig, validMerging).passed).toBe(true);
+  });
+
+  it('blocks incompatible jsxFactory, invalid exclude negations, and dropped include globs in tsconfig.json', () => {
+    const baseTsconfig = JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          jsx: 'react-jsx',
+          strict: true,
+        },
+        include: ['src/**/*', 'server.ts', 'server/**/*'],
+        exclude: ['node_modules', 'dist'],
+      },
+      null,
+      2
+    );
+
+    const badJsx = JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          jsx: 'react-jsx',
+          jsxFactory: 'React.createElement',
+          strict: true,
+        },
+        include: ['src/**/*', 'server.ts', 'server/**/*'],
+      },
+      null,
+      2
+    );
+    const jsxRes = evaluateAstDiff('tsconfig.json', baseTsconfig, badJsx);
+    expect(jsxRes.passed).toBe(false);
+    expect(jsxRes.reasons.some((r) => /incompatible with jsxFactory/i.test(r))).toBe(true);
+
+    const badExclude = baseTsconfig.replace('"dist"', '"dist",\n    "!.eslintrc.js"');
+    const exclRes = evaluateAstDiff('tsconfig.json', baseTsconfig, badExclude);
+    expect(exclRes.passed).toBe(false);
+    expect(exclRes.reasons.some((r) => /invalid negation entry in exclude/i.test(r))).toBe(true);
+
+    const droppedServer = JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          jsx: 'react-jsx',
+          strict: true,
+        },
+        include: ['src/**/*'],
+      },
+      null,
+      2
+    );
+    const incRes = evaluateAstDiff('tsconfig.json', baseTsconfig, droppedServer);
+    expect(incRes.passed).toBe(false);
+    expect(incRes.reasons.some((r) => /dropped existing source glob/i.test(r))).toBe(true);
+
+    // Warning emitted for newly added verbatimModuleSyntax and types entries
+    const warnedCfg = JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          jsx: 'react-jsx',
+          strict: true,
+          verbatimModuleSyntax: true,
+          types: ['node', 'jest'],
+        },
+        include: ['src/**/*', 'server.ts', 'server/**/*'],
+      },
+      null,
+      2
+    );
+    const warnRes = evaluateAstDiff('tsconfig.json', baseTsconfig, warnedCfg);
+    expect(warnRes.passed).toBe(true);
+    expect(warnRes.warnings.some((w) => /verbatimModuleSyntax/i.test(w))).toBe(true);
+    expect(warnRes.warnings.some((w) => /types added new entries/i.test(w))).toBe(true);
+  });
+
+  it('blocks Node-only process.* calls in client/browser modules while allowing them in server/lib v1 files', () => {
+    const clientBase = "'use client';\nexport function Widget(): string { return 'ok'; }\n";
+    const clientBad = "'use client';\nexport function Widget(): string { return String(process.memoryUsage().rss); }\n";
+    expect(evaluateAstDiff('src/app/widget.tsx', clientBase, clientBad).passed).toBe(false);
+
+    const compBase = 'export function Header(): string { return "hi"; }\n';
+    const compBad = 'export function Header(): string { process.exit(1); return "hi"; }\n';
+    expect(evaluateAstDiff('src/components/Header.tsx', compBase, compBad).passed).toBe(false);
+
+    // Server and src/lib/v1 modules must remain allowed
+    const srvBase = 'export function getMem(): number { return 0; }\n';
+    const srvOk = 'export function getMem(): number { return process.memoryUsage().rss; }\n';
+    expect(evaluateAstDiff('server/metrics.ts', srvBase, srvOk).passed).toBe(true);
+    expect(evaluateAstDiff('src/lib/v1/metrics.ts', srvBase, srvOk).passed).toBe(true);
+  });
+
+  it('blocks dangerous .gitignore entries and duplicate Architectural contract JSDoc spam', () => {
+    const safeIgnore = 'node_modules/\n.next/\ndist/\n.env\n!.env.example\n';
+    expect(validateCommitPayload({ filePath: '.gitignore', content: safeIgnore }).passed).toBe(true);
+
+    for (const badRule of ['*.d.ts', 'package-lock.json', '.github/', '!.env.production', '".expo"']) {
+      const res = validateCommitPayload({
+        filePath: '.gitignore',
+        originalContent: safeIgnore,
+        content: `${safeIgnore}${badRule}\n`,
+        requireExisting: true,
+      });
+      expect(res.passed).toBe(false);
+    }
+
+    const baseCode = 'export function run(x: number): number { return x + 1; }\n';
+    const spamDoc = '/** Architectural contract for run within demo.ts. */';
+    const spammedCode = `${spamDoc}\n${spamDoc}\n${baseCode}`;
+    const spamRes = validateCommitPayload({
+      filePath: 'src/lib/demo.ts',
+      originalContent: baseCode,
+      content: spammedCode,
+      requireExisting: true,
+    });
+    expect(spamRes.passed).toBe(false);
+    expect(spamRes.reasons.some((r) => /duplicate generated JSDoc spam/i.test(r))).toBe(true);
+  });
+});

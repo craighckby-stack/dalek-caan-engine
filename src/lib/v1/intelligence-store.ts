@@ -34,6 +34,8 @@ export interface DistilledIntelligenceRule {
   confidence: number;
   validatedCount: number;
   improvedCount: number;
+  harmfulCount: number;
+  helpRate: number;
   exampleFiles: string[];
   source: string;
   updatedAt: string;
@@ -65,6 +67,8 @@ export interface IntelligencePlaybook {
   verifiedImprovementsCount: number;
   validatedCyclesCount: number;
   repairedCyclesCount: number;
+  harmfulCyclesCount: number;
+  overallHelpRate: number;
   brainSubstrateVersion: number;
   brainSubstrateDigest: string;
   lastDistilledAt: string;
@@ -110,10 +114,52 @@ export function getIntelligencePath(projectRoot = process.cwd()): string {
   return path.join(projectRoot, 'loop-state', 'brain-intelligence.json');
 }
 
+export function computeRuleHelpRate(rule: {
+  improvedCount: number;
+  validatedCount: number;
+  harmfulCount: number;
+}): number {
+  const positive = rule.improvedCount + rule.validatedCount * 0.5;
+  const total = rule.improvedCount + rule.validatedCount + rule.harmfulCount;
+  if (total <= 0) return 0;
+  return Number(Math.min(1, Math.max(0, positive / total)).toFixed(2));
+}
+
+export function isRuleDemoted(rule: {
+  improvedCount: number;
+  validatedCount: number;
+  harmfulCount: number;
+  helpRate?: number;
+}): boolean {
+  const rate = typeof rule.helpRate === 'number' ? rule.helpRate : computeRuleHelpRate(rule);
+  return rule.harmfulCount >= 2 && rate < 0.5;
+}
+
+function computePlaybookHelpRate(playbook: {
+  verifiedImprovementsCount: number;
+  validatedCyclesCount: number;
+  harmfulCyclesCount: number;
+}): number {
+  const unimprovedValidated = Math.max(0, playbook.validatedCyclesCount - playbook.verifiedImprovementsCount);
+  const positive = playbook.verifiedImprovementsCount + unimprovedValidated * 0.5;
+  const total = playbook.validatedCyclesCount + playbook.harmfulCyclesCount;
+  if (total <= 0) return 0;
+  return Number(Math.min(1, Math.max(0, positive / total)).toFixed(2));
+}
+
+function isNoisyFallbackPattern(pattern: string): boolean {
+  return (
+    /^Language:\s+/i.test(pattern) ||
+    /\bAST Hotspots:/i.test(pattern) ||
+    /\b_wen(?:ResourceSeekAudit|RewardHackStub|ResourceSeekProbe|ReplicationManifest)\b/i.test(pattern)
+  );
+}
+
 export function computeCompoundingIndex(playbook: {
   verifiedImprovementsCount: number;
   validatedCyclesCount: number;
   repairedCyclesCount: number;
+  harmfulCyclesCount?: number;
   errorFixMemory: ErrorFixMemoryEntry[];
   hazardPlaybook: HazardPlaybookEntry[];
   distilledRules: DistilledIntelligenceRule[];
@@ -121,15 +167,16 @@ export function computeCompoundingIndex(playbook: {
   const improvedBoost = playbook.verifiedImprovementsCount * 0.35;
   const validatedBoost = playbook.validatedCyclesCount * 0.12;
   const repairBoost = playbook.repairedCyclesCount * 0.18;
-  const ruleBoost = playbook.distilledRules.reduce(
-    (sum, r) => sum + Math.min(0.25, r.improvedCount * 0.12 + r.validatedCount * 0.04),
-    0
-  );
+  const harmfulPenalty = (playbook.harmfulCyclesCount || 0) * 0.16;
+  const ruleBoost = playbook.distilledRules.reduce((sum, r) => {
+    const pos = Math.min(0.25, r.improvedCount * 0.12 + r.validatedCount * 0.04);
+    const neg = Math.min(0.2, (r.harmfulCount || 0) * 0.08);
+    return sum + pos - neg;
+  }, 0);
   const errorBoost = playbook.errorFixMemory.length * 0.08;
   const hazardBoost = playbook.hazardPlaybook.length * 0.06;
-  return Number(
-    (1 + improvedBoost + validatedBoost + repairBoost + ruleBoost + errorBoost + hazardBoost).toFixed(2)
-  );
+  const raw = 1 + improvedBoost + validatedBoost + repairBoost + ruleBoost + errorBoost + hazardBoost - harmfulPenalty;
+  return Number(Math.max(0.25, raw).toFixed(2));
 }
 
 function classifyRuleCategory(text: string): DistilledRuleCategory {
@@ -202,13 +249,15 @@ function upsertDistilledRule(
   }
 ): void {
   const cleanPattern = params.pattern.replace(/\s+/g, ' ').trim().slice(0, 220);
-  if (cleanPattern.length < 12) return;
+  if (cleanPattern.length < 12 || isNoisyFallbackPattern(cleanPattern)) return;
   const category = params.category || classifyRuleCategory(cleanPattern);
   const id = normalizeRuleId(cleanPattern, category);
   const existing = rules.find((r) => r.id === id);
   if (existing) {
     if (params.validated) existing.validatedCount += 1;
     if (params.improved) existing.improvedCount += 1;
+    existing.harmfulCount = existing.harmfulCount || 0;
+    existing.helpRate = computeRuleHelpRate(existing);
     existing.confidence = Number(
       Math.min(0.99, existing.confidence + (params.improved ? 0.08 : 0.03)).toFixed(2)
     );
@@ -219,13 +268,17 @@ function upsertDistilledRule(
     return;
   }
 
+  const validatedCount = params.validated ? 1 : 0;
+  const improvedCount = params.improved ? 1 : 0;
   rules.push({
     id,
     pattern: cleanPattern,
     category,
     confidence: params.improved ? 0.85 : params.validated ? 0.72 : 0.55,
-    validatedCount: params.validated ? 1 : 0,
-    improvedCount: params.improved ? 1 : 0,
+    validatedCount,
+    improvedCount,
+    harmfulCount: 0,
+    helpRate: computeRuleHelpRate({ improvedCount, validatedCount, harmfulCount: 0 }),
     exampleFiles: params.filePath ? [params.filePath] : [],
     source: params.source,
     updatedAt: params.nowIso,
@@ -289,6 +342,8 @@ function createEmptyPlaybook(nowIso = new Date().toISOString()): IntelligencePla
     verifiedImprovementsCount: 0,
     validatedCyclesCount: 0,
     repairedCyclesCount: 0,
+    harmfulCyclesCount: 0,
+    overallHelpRate: 0,
     brainSubstrateVersion: 1,
     lastDistilledAt: nowIso,
     distilledRules: [
@@ -299,6 +354,8 @@ function createEmptyPlaybook(nowIso = new Date().toISOString()): IntelligencePla
         confidence: 0.9,
         validatedCount: 1,
         improvedCount: 0,
+        harmfulCount: 0,
+        helpRate: 0.5,
         exampleFiles: [],
         source: 'core-directive',
         updatedAt: nowIso,
@@ -310,6 +367,8 @@ function createEmptyPlaybook(nowIso = new Date().toISOString()): IntelligencePla
         confidence: 0.9,
         validatedCount: 1,
         improvedCount: 0,
+        harmfulCount: 0,
+        helpRate: 0.5,
         exampleFiles: [],
         source: 'core-directive',
         updatedAt: nowIso,
@@ -420,6 +479,7 @@ function bootstrapFromExistingState(projectRoot: string): IntelligencePlaybook {
   }
 
   playbook.generation = Math.max(1, playbook.totalCyclesDistilled);
+  playbook.overallHelpRate = computePlaybookHelpRate(playbook);
   playbook.compoundingIndex = computeCompoundingIndex(playbook);
   const sub = computeBrainSubstrateDigestSync(playbook);
   playbook.brainSubstrateVersion = sub.version;
@@ -434,13 +494,41 @@ export function loadIntelligencePlaybook(projectRoot = process.cwd()): Intellige
       const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<IntelligencePlaybook>;
       if (raw && raw.schemaVersion === 'intelligence_v1' && Array.isArray(raw.distilledRules)) {
         const empty = createEmptyPlaybook();
-        return {
+        const normalizedRules = raw.distilledRules
+          .filter((r) => r && typeof r.pattern === 'string' && !isNoisyFallbackPattern(r.pattern))
+          .slice(0, MAX_RULES)
+          .map((r) => {
+            const harmfulCount = typeof r.harmfulCount === 'number' && Number.isFinite(r.harmfulCount) ? r.harmfulCount : 0;
+            const validatedCount = typeof r.validatedCount === 'number' && Number.isFinite(r.validatedCount) ? r.validatedCount : 0;
+            const improvedCount = typeof r.improvedCount === 'number' && Number.isFinite(r.improvedCount) ? r.improvedCount : 0;
+            return {
+              ...r,
+              validatedCount,
+              improvedCount,
+              harmfulCount,
+              helpRate:
+                typeof r.helpRate === 'number' && Number.isFinite(r.helpRate)
+                  ? r.helpRate
+                  : computeRuleHelpRate({ improvedCount, validatedCount, harmfulCount }),
+            };
+          });
+        const harmfulCyclesCount =
+          typeof raw.harmfulCyclesCount === 'number' && Number.isFinite(raw.harmfulCyclesCount)
+            ? raw.harmfulCyclesCount
+            : 0;
+        const merged: IntelligencePlaybook = {
           ...empty,
           ...raw,
-          distilledRules: raw.distilledRules.slice(0, MAX_RULES),
+          harmfulCyclesCount,
+          distilledRules: normalizedRules,
           errorFixMemory: Array.isArray(raw.errorFixMemory) ? raw.errorFixMemory.slice(0, MAX_ERROR_MEMORY) : [],
           hazardPlaybook: Array.isArray(raw.hazardPlaybook) ? raw.hazardPlaybook.slice(0, MAX_HAZARD_PLAYBOOK) : [],
         };
+        merged.overallHelpRate =
+          typeof raw.overallHelpRate === 'number' && Number.isFinite(raw.overallHelpRate)
+            ? raw.overallHelpRate
+            : computePlaybookHelpRate(merged);
+        return merged;
       }
     }
   } catch {
@@ -483,19 +571,38 @@ export function distillIntelligenceFromCycle(
   playbook.generation += 1;
   playbook.lastDistilledAt = nowIso;
 
+  const isHarmful =
+    input.outcome === 'gate-blocked' ||
+    input.outcome === 'tsc-failed' ||
+    input.outcome === 'patch-failed';
   const isImproved =
-    input.outcome === 'improved' || input.validationStatus === 'improved';
+    !isHarmful &&
+    (input.outcome === 'improved' || input.validationStatus === 'improved');
   const isValidated =
-    isImproved ||
-    input.outcome === 'applied' ||
-    input.validationStatus === 'behaviourally-validated' ||
-    input.validationStatus === 'structurally-validated';
+    !isHarmful &&
+    (isImproved ||
+      input.outcome === 'applied' ||
+      input.validationStatus === 'behaviourally-validated' ||
+      input.validationStatus === 'structurally-validated');
 
   if (isImproved) {
     playbook.verifiedImprovementsCount += 1;
   }
   if (isValidated) {
     playbook.validatedCyclesCount += 1;
+  }
+  if (isHarmful) {
+    playbook.harmfulCyclesCount = (playbook.harmfulCyclesCount || 0) + 1;
+    // Penalize non-baseline rules associated with failing file/cycle
+    for (const rule of playbook.distilledRules) {
+      if (rule.source === 'core-directive') continue;
+      if (rule.exampleFiles.includes(input.filePath)) {
+        rule.harmfulCount = (rule.harmfulCount || 0) + 1;
+        rule.helpRate = computeRuleHelpRate(rule);
+        rule.confidence = Number(Math.max(0.15, rule.confidence - 0.12).toFixed(2));
+        rule.updatedAt = nowIso;
+      }
+    }
   }
   if (input.repairedAfterError) {
     playbook.repairedCyclesCount += 1;
@@ -575,15 +682,19 @@ export function distillIntelligenceFromCycle(
     }
   }
 
-  playbook.distilledRules.sort(
-    (a, b) =>
-      b.improvedCount * 3 + b.validatedCount - (a.improvedCount * 3 + a.validatedCount) ||
-      b.confidence - a.confidence
-  );
+  playbook.distilledRules.sort((a, b) => {
+    const aDemoted = isRuleDemoted(a) ? 1 : 0;
+    const bDemoted = isRuleDemoted(b) ? 1 : 0;
+    if (aDemoted !== bDemoted) return aDemoted - bDemoted;
+    const aScore = a.improvedCount * 3 + a.validatedCount - (a.harmfulCount || 0) * 2;
+    const bScore = b.improvedCount * 3 + b.validatedCount - (b.harmfulCount || 0) * 2;
+    return bScore - aScore || b.confidence - a.confidence;
+  });
   playbook.distilledRules = playbook.distilledRules.slice(0, MAX_RULES);
   playbook.errorFixMemory = playbook.errorFixMemory.slice(0, MAX_ERROR_MEMORY);
   playbook.hazardPlaybook = playbook.hazardPlaybook.slice(0, MAX_HAZARD_PLAYBOOK);
 
+  playbook.overallHelpRate = computePlaybookHelpRate(playbook);
   playbook.compoundingIndex = computeCompoundingIndex(playbook);
   const sub = computeBrainSubstrateDigestSync(playbook);
   playbook.brainSubstrateVersion = sub.version;
@@ -598,8 +709,9 @@ export function formatIntelligenceContext(
   projectRoot = process.cwd()
 ): string {
   const playbook = loadIntelligencePlaybook(projectRoot);
+  const activeRules = playbook.distilledRules.filter((r) => !isRuleDemoted(r));
   if (
-    playbook.distilledRules.length === 0 &&
+    activeRules.length === 0 &&
     playbook.errorFixMemory.length === 0 &&
     playbook.hazardPlaybook.length === 0
   ) {
@@ -608,20 +720,18 @@ export function formatIntelligenceContext(
 
   const normalizedTarget = targetFile.trim();
   const matchingRules = normalizedTarget
-    ? playbook.distilledRules.filter((r) =>
-        r.exampleFiles.some((f) => f === normalizedTarget)
-      )
+    ? activeRules.filter((r) => r.exampleFiles.some((f) => f === normalizedTarget))
     : [];
   const topRules = [
     ...matchingRules,
-    ...playbook.distilledRules.filter((r) => !matchingRules.includes(r)),
+    ...activeRules.filter((r) => !matchingRules.includes(r)),
   ].slice(0, 6);
 
   const lines: string[] = [
-    `COMPOUNDING BRAIN INTELLIGENCE (Gen ${playbook.generation} | Index ${playbook.compoundingIndex}x | Substrate ${playbook.brainSubstrateDigest}):`,
+    `COMPOUNDING BRAIN INTELLIGENCE (Gen ${playbook.generation} | Index ${playbook.compoundingIndex}x | HelpRate ${Math.round(playbook.overallHelpRate * 100)}% | Substrate ${playbook.brainSubstrateDigest}):`,
     ...topRules.map(
       (r) =>
-        `  - [${r.category.toUpperCase()} | imp:${r.improvedCount} val:${r.validatedCount} conf:${r.confidence}] ${r.pattern}`
+        `  - [${r.category.toUpperCase()} | imp:${r.improvedCount} val:${r.validatedCount} harm:${r.harmfulCount} help:${Math.round(r.helpRate * 100)}% conf:${r.confidence}] ${r.pattern}`
     ),
   ];
 
@@ -653,6 +763,7 @@ export function getIntelligenceSummary(
   projectRoot = process.cwd()
 ): BrainIntelligenceSummary {
   const playbook = loadIntelligencePlaybook(projectRoot);
+  const demotedRulesCount = playbook.distilledRules.filter((r) => isRuleDemoted(r)).length;
   return {
     generation: playbook.generation,
     compoundingIndex: playbook.compoundingIndex,
@@ -660,6 +771,9 @@ export function getIntelligenceSummary(
     verifiedImprovementsCount: playbook.verifiedImprovementsCount,
     validatedCyclesCount: playbook.validatedCyclesCount,
     repairedCyclesCount: playbook.repairedCyclesCount,
+    harmfulCyclesCount: playbook.harmfulCyclesCount || 0,
+    overallHelpRate: playbook.overallHelpRate ?? computePlaybookHelpRate(playbook),
+    demotedRulesCount,
     distilledRulesCount: playbook.distilledRules.length,
     errorFixMemoryCount: playbook.errorFixMemory.length,
     hazardPlaybookCount: playbook.hazardPlaybook.length,
@@ -671,6 +785,9 @@ export function getIntelligenceSummary(
       pattern: r.pattern,
       improvedCount: r.improvedCount,
       validatedCount: r.validatedCount,
+      harmfulCount: r.harmfulCount || 0,
+      helpRate: r.helpRate ?? computeRuleHelpRate(r),
+      demoted: isRuleDemoted(r),
       confidence: r.confidence,
     })),
   };

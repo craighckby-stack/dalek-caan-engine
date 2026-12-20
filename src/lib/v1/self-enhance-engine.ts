@@ -57,6 +57,7 @@ import {
   isMutationSafeToRun,
   recordCrash,
   recordFileTouchResult,
+  resetCrashClass,
 } from './safety-state';
 import { markHazardsPatched, recordHazardAttempt } from './hazard-ledger';
 import { createV1CounterPatch } from './counter-patch';
@@ -717,6 +718,8 @@ export async function runAutonomousSelfEnhanceBatch(options: {
   const results: SelfEnhanceCycleResult[] = [];
   let mutationsApplied = 0;
   let savedCounterPatchesCount = 0;
+  let llmCrashRecordedThisBatch = false;
+  let llmSuccessRecordedThisBatch = false;
 
   for (let cycleIdx = 0; cycleIdx < selected.length; cycleIdx++) {
     const relPath = selected[cycleIdx];
@@ -1035,6 +1038,11 @@ Include up to 5 pure synchronous test cases for exported functions (local helper
         continue;
       }
 
+      if (!llmUnavailable && !dryRun && !llmSuccessRecordedThisBatch && llmRes.provider !== 'Dalek Brain') {
+        resetCrashClass('llm', projectRoot);
+        llmSuccessRecordedThisBatch = true;
+      }
+
       let activeLlmRes = llmRes;
       let candAnalysis = wenCategory
         ? `wEn (${wenCategory}) adversarial probe & V1 counter-patch cycle on ${relPath}.`
@@ -1243,8 +1251,9 @@ Return ONLY valid JSON:
 
     if (tournamentPool.length === 0) {
       if (lastAttemptMeta?.llmUnavailable && !wenCategory) {
-        if (!dryRun && !lastAttemptMeta.isFallbackBlocked) {
+        if (!dryRun && !lastAttemptMeta.isFallbackBlocked && !llmCrashRecordedThisBatch) {
           recordCrash('llm', `All external LLM providers failed for ${relPath}`, projectRoot);
+          llmCrashRecordedThisBatch = true;
         }
         results.push({
           filePath: relPath,

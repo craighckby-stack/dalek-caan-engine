@@ -279,6 +279,19 @@ export function resetAuthFailures(projectRoot = process.cwd()): V1SafetyState {
   return state;
 }
 
+export function resetCrashClass(failureClass: FailureClass, projectRoot = process.cwd()): V1SafetyState {
+  const state = loadSafetyState(projectRoot);
+  if ((state.crashCounts[failureClass] || 0) > 0 || state.lastCrashClass === failureClass) {
+    state.crashCounts[failureClass] = 0;
+    if (state.lastCrashClass === failureClass) {
+      state.lastCrashClass = null;
+      state.lastCrashMessage = null;
+    }
+    saveSafetyState(state, projectRoot);
+  }
+  return state;
+}
+
 export function resetCrashBudget(projectRoot = process.cwd()): V1SafetyState {
   const state = loadSafetyState(projectRoot);
   state.crashCounts = { typecheck: 0, lint: 0, runtime: 0, llm: 0, gate: 0, auth: 0 };

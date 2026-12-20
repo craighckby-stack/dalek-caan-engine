@@ -1,20 +1,20 @@
 {
   "version": 1,
-  "safeMode": true,
-  "safeModeReason": "Crash budget exhausted (3x llm): All external LLM providers failed for src/app/api/github/branches/route.ts",
-  "safeModeTrippedAt": "2026-12-20T07:50:59.636Z",
+  "safeMode": false,
+  "safeModeReason": "",
+  "safeModeTrippedAt": null,
   "consecutiveAuthFailures": 0,
   "crashCounts": {
-    "typecheck": 1,
+    "typecheck": 0,
     "lint": 0,
     "runtime": 0,
-    "llm": 5,
+    "llm": 0,
     "gate": 0,
     "auth": 0
   },
-  "lastCrashClass": "llm",
-  "lastCrashMessage": "All external LLM providers failed for src/app/api/github/create-branch/route.ts",
-  "lastOperatorTouchIso": "2026-12-19T18:52:00.000Z",
+  "lastCrashClass": null,
+  "lastCrashMessage": null,
+  "lastOperatorTouchIso": "2026-12-20T21:19:00.000Z",
   "deadManThresholdMs": 259200000,
   "fileSaturation": {
     ".env.example": {

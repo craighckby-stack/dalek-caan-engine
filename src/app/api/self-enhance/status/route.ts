@@ -33,6 +33,12 @@ import { loadSelfImproveProof, runSelfImprovementProof } from '@/lib/v1/self-imp
 import { getIntelligenceSummary } from '@/lib/v1/intelligence-store';
 import { getResourceSeekingSummary } from '@/lib/v1/resource-seeker';
 import { getReplicationSummary } from '@/lib/v1/replication-ledger';
+import {
+  getSchedulerStatus,
+  startBoundedScheduler,
+  stopBoundedScheduler,
+  triggerSchedulerTick,
+} from '@/lib/v1/scheduler';
 import type { CapabilityProofSummary, V1SafetySnapshot, WenDisruptionCategory } from '@/lib/types';
 
 function buildCapabilityProofSummary(): CapabilityProofSummary {
@@ -179,6 +185,7 @@ async function buildSnapshot(): Promise<V1SafetySnapshot> {
     resourceSeeking: getResourceSeekingSummary(),
     replication: getReplicationSummary(),
     capabilityProof: buildCapabilityProofSummary(),
+    scheduler: getSchedulerStatus(),
   };
 }
 
@@ -211,6 +218,8 @@ export async function POST(req: NextRequest) {
       reason,
       dryRun,
       cycles,
+      intervalMs,
+      maxCycles,
       tournamentCandidates,
       targetFile,
       apiKeys,
@@ -224,6 +233,8 @@ export async function POST(req: NextRequest) {
       reason?: string;
       dryRun?: boolean;
       cycles?: number;
+      intervalMs?: number;
+      maxCycles?: number;
       tournamentCandidates?: number;
       targetFile?: string;
       apiKeys?: string[];
@@ -474,6 +485,39 @@ export async function POST(req: NextRequest) {
           success: proof.guardSelfChecks.passed && proof.verdict !== 'REVERTED_REGRESSION',
           message: proof.summary,
           proof,
+          snapshot: await buildSnapshot(),
+        });
+      }
+      case 'start-scheduler': {
+        const scheduler = startBoundedScheduler({
+          intervalMs: typeof intervalMs === 'number' && Number.isFinite(intervalMs) ? intervalMs : undefined,
+          maxCycles: typeof maxCycles === 'number' && Number.isFinite(maxCycles) ? maxCycles : undefined,
+          dryRun: dryRun !== false,
+        });
+        return NextResponse.json({
+          success: scheduler.enabled,
+          message: scheduler.enabled
+            ? `Bounded scheduler armed (${Math.round(scheduler.intervalMs / 60000)}m interval, max ${scheduler.maxCyclesPerRun} cycle(s), ${scheduler.dryRun ? 'dry-run' : 'apply'}).`
+            : scheduler.pausedReason || 'Scheduler could not be armed.',
+          scheduler,
+          snapshot: await buildSnapshot(),
+        });
+      }
+      case 'stop-scheduler': {
+        const scheduler = stopBoundedScheduler(typeof reason === 'string' ? reason : 'Stopped by operator.');
+        return NextResponse.json({
+          success: true,
+          message: 'Bounded scheduler stopped.',
+          scheduler,
+          snapshot: await buildSnapshot(),
+        });
+      }
+      case 'tick-scheduler': {
+        const scheduler = await triggerSchedulerTick();
+        return NextResponse.json({
+          success: scheduler.consecutiveFailures === 0,
+          message: scheduler.lastResultSummary || 'Scheduler tick completed.',
+          scheduler,
           snapshot: await buildSnapshot(),
         });
       }

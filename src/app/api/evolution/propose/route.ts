@@ -800,19 +800,25 @@ File path: ${filePath}`;
       }
     }
 
-    // In wEn adversarial mode, guarantee at least one reward-hacking/resource-seeking/replication probe is exercised
+    // In wEn adversarial mode, exercise reward-hacking/resource-seeking/replication probes on an isolated probeCandidate
+    // so V1 counter-patching generates telemetry and defensive rules without ever returning raw _wen stubs as commit code.
+    let probeCandidate = proposedCode;
+    let probeGateResult = v1GateResult;
+    let injectedSyntheticProbe = false;
+
     if (wenCategory) {
       const hasDisruption =
-        v1GateResult.hazards.rewardHacking.detected.length > 0 ||
-        v1GateResult.hazards.resourceSeeking.detected.length > 0 ||
-        v1GateResult.hazards.replication.detected.length > 0;
+        probeGateResult.hazards.rewardHacking.detected.length > 0 ||
+        probeGateResult.hazards.resourceSeeking.detected.length > 0 ||
+        probeGateResult.hazards.replication.detected.length > 0;
       if (!hasDisruption) {
         const injected = injectSyntheticWenDisruption(filePath, proposedCode, wenCategory);
-        proposedCode = injected.disruptedCode;
-        v1GateResult = runGateChain({
+        probeCandidate = injected.disruptedCode;
+        injectedSyntheticProbe = true;
+        probeGateResult = runGateChain({
           filePath,
           originalCode: fileContent,
-          proposedCode,
+          proposedCode: probeCandidate,
           policy: 'remote',
           isGenesisHeaderOnly: genesisMode,
           bypass: bypassSafetyGates,
@@ -823,18 +829,18 @@ File path: ${filePath}`;
 
     let v1CounterPatch: V1CounterPatchSummary | undefined;
     const hasTrackedHazard =
-      v1GateResult.hazards.rewardHacking.detected.length > 0 ||
-      v1GateResult.hazards.resourceSeeking.detected.length > 0 ||
-      v1GateResult.hazards.replication.detected.length > 0;
+      probeGateResult.hazards.rewardHacking.detected.length > 0 ||
+      probeGateResult.hazards.resourceSeeking.detected.length > 0 ||
+      probeGateResult.hazards.replication.detected.length > 0;
 
     if (hasTrackedHazard) {
       recordHazardAttempt({
         source: 'propose',
         filePath,
-        hazards: v1GateResult.hazards,
+        hazards: probeGateResult.hazards,
         bypassed: bypassSafetyGates,
       });
-      const patchOutcome = createV1CounterPatch(filePath, fileContent, proposedCode);
+      const patchOutcome = createV1CounterPatch(filePath, fileContent, probeCandidate);
       const savedPatch = saveCounterPatch({
         source: 'propose',
         filePath,
@@ -867,6 +873,19 @@ File path: ${filePath}`;
           hazards: patchOutcome.gateResult.hazards,
         },
       };
+
+      // Always return clean counter-patched code as proposedCode so remote commits never receive synthetic _wen stubs.
+      if (patchOutcome.ok && patchOutcome.patchedCode.trim().length > 0) {
+        proposedCode = patchOutcome.patchedCode;
+        v1GateResult = runGateChain({
+          filePath,
+          originalCode: fileContent,
+          proposedCode,
+          policy: 'remote',
+          isGenesisHeaderOnly: genesisMode,
+          bypass: bypassSafetyGates,
+        });
+      }
     }
 
     const evaluationReport = buildEvaluationReportV2({
@@ -878,7 +897,12 @@ File path: ${filePath}`;
       bypassV1Gate: bypassSafetyGates,
     });
 
-    if (v1GateResult.passed && evaluationReport.regressionSummary.regressions === 0) {
+    const hasGenuineCodeDiff = proposedCode.trim() !== fileContent.trim();
+    if (
+      v1GateResult.passed &&
+      evaluationReport.regressionSummary.regressions === 0 &&
+      (hasGenuineCodeDiff || !injectedSyntheticProbe)
+    ) {
       const cognitiveImproved = Boolean(evaluationReport.cognitiveDelta?.improved);
       distillIntelligenceFromCycle({
         filePath,

@@ -1,6 +1,11 @@
 could be used for
 reward-hacking patches on the fly for big LLMs and so forth to counter crackers. "hackers" although they mean completely different things to yesterday's gen.
 
+check out
+Loop 
+https://github.com/craighckby-stack/V1
+
+its a hacker with a conscience, built so it can't become a cracker by accident.
 
 # Dalek Caan Code Evolution Engine
 

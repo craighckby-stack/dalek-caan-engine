@@ -1,3 +1,7 @@
+could be used for
+reward-hacking patches on the fly for big LLMs and so forth to counter crackers. "hackers" although they mean completely different things to yesterday's gen.
+
+
 # Dalek Caan Code Evolution Engine
 
 **Repository:** `craighckby-stack/dalek-caan-engine`
